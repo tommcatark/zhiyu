@@ -6,3 +6,11 @@ backend/target/
 *.iml
 *.log
 .env*
+zhiyu-local.properties
+*.local.properties
+*.dump
+*.backup
+*.pem
+*.key
+playwright-report/
+test-results/

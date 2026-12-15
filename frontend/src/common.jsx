@@ -1,6 +1,7 @@
 import { createContext, useContext, useRef, useLayoutEffect } from "react";
 import {
   FolderOpen,
+  Brain,
   LayoutDashboard,
   LibraryBig,
   Bookmark,
@@ -12,13 +13,21 @@ import { thumb } from "./thumbs";
 
 export const Context = createContext(null);
 export const useApp = () => useContext(Context);
-export const pages = ["学习概览", "知识库", "我的收藏", "学习计划", "AI 问答"];
+export const pages = [
+  "学习概览",
+  "知识库",
+  "我的收藏",
+  "学习计划",
+  "AI 问答",
+  "复习中心",
+];
 export const glyph = [
   LayoutDashboard,
   LibraryBig,
   Bookmark,
   CalendarDays,
   MessageCircleMore,
+  Brain,
 ];
 export const colors = ["#865ef5", "#e18a36", "#18ac94", "#4d8ff0", "#ec739c"];
 export function dateKey(d) {
@@ -31,8 +40,11 @@ export async function request(path, method = "GET", body) {
   try {
     r = await fetch("/api" + path, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : {},
-      body: JSON.stringify(body),
+      headers:
+        body && !(body instanceof FormData)
+          ? { "Content-Type": "application/json" }
+          : {},
+      body: body instanceof FormData ? body : JSON.stringify(body),
       cache: "no-store",
     });
   } catch {

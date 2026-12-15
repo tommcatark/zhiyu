@@ -10,7 +10,7 @@ import {
   Link,
   Lightbulb,
 } from "lucide-react";
-import { useApp, IconButton, Tag, Empty } from "./common";
+import { useApp, IconButton, Tag, Empty, request } from "./common";
 import { Meta, Tasks } from "./Dashboard";
 
 function SearchBox() {
@@ -47,14 +47,14 @@ function SearchBox() {
     </>
   );
 }
-function EntryForm({ children, submit, label = "保存", extra }) {
+function EntryForm({ children, submit, label = "保存", extra, busy }) {
   const { close } = useApp(),
     [pending, setPending] = useState(false);
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (pending) return;
+        if (pending || busy) return;
         setPending(true);
         try {
           await submit(Object.fromEntries(new FormData(e.currentTarget)));
@@ -69,32 +69,84 @@ function EntryForm({ children, submit, label = "保存", extra }) {
         <button type="button" className="outline" onClick={close}>
           取消
         </button>
-        <button disabled={pending} className="primary">
+        <button disabled={pending || busy} className="primary">
           {label}
         </button>
       </div>
     </form>
   );
 }
-function Add() {
+function Add({ doc }) {
   const { topics, mutate, go, show } = useApp();
+  const [info, setInfo] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function loadFile(e) {
+    const file = e.currentTarget.files[0],
+      form = e.currentTarget.form;
+    if (!file) return;
+    e.currentTarget.value = "";
+    if (file.size > 8 * 1024 * 1024) {
+      setInfo("请上传不超过 8 MB 的文件");
+      return;
+    }
+    if (
+      form.elements.body.value.trim() &&
+      !window.confirm("用文件内容替换当前正文？")
+    )
+      return;
+    const data = new FormData();
+    data.append("file", file);
+    setBusy(true);
+    setInfo("正在解析文件…");
+    try {
+      const result = await request("/import", "POST", data);
+      if (!form.elements.title.value.trim())
+        form.elements.title.value = result.title;
+      form.elements.body.value = result.body;
+      setInfo("已提取 " + result.body.length + " 个字符，请检查后保存。");
+    } catch (e) {
+      setInfo(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <EntryForm
-      label="保存并分析"
+      busy={busy}
+      label={doc ? "保存修改" : "保存并分析"}
       submit={(v) =>
-        mutate("/documents", "POST", { ...v, cat: Number(v.cat) }, (d) => {
-          go(1);
-          show("read", { doc: d.id });
-        })
+        mutate(
+          doc ? "/documents/" + doc.id : "/documents",
+          doc ? "PUT" : "POST",
+          { ...v, cat: Number(v.cat) },
+          (d) => {
+            go(1);
+            show("read", { doc: d.id });
+          },
+        )
       }
     >
       <p className="hint">
-        按标题和正文字段匹配学习主题。链接仅用于打开原文，不会自动抓取网页。
+        可导入 8 MB 以内的文字版
+        PDF、Markdown、TXT，或粘贴正文。链接仅用于打开原文。
       </p>
+      <label className="fileInput">
+        导入文件
+        <input
+          disabled={busy}
+          type="file"
+          accept=".md,.markdown,.txt,.pdf"
+          onChange={loadFile}
+        />
+      </label>
+      <div className="hint" role="status">
+        {info}
+      </div>
       <label>
         资料标题
         <input
           name="title"
+          defaultValue={doc?.title}
           maxLength={80}
           required
           placeholder="例如，Java 线程池排查笔记"
@@ -102,12 +154,19 @@ function Add() {
       </label>
       <label>
         原文链接（选填）
-        <input name="url" type="url" maxLength={1500} placeholder="https://" />
+        <input
+          name="url"
+          defaultValue={doc?.url}
+          type="url"
+          maxLength={1500}
+          placeholder="https://"
+        />
       </label>
       <label>
         正文或笔记（选填）
         <textarea
           name="body"
+          defaultValue={doc?.body}
           maxLength={35000}
           placeholder="粘贴正文，估算阅读时间…"
         />
@@ -115,7 +174,7 @@ function Add() {
       <label>
         学习主题
         <span className="select">
-          <select name="cat">
+          <select name="cat" defaultValue={doc?.cat ?? -1}>
             <option value="-1">自动识别</option>
             {topics.map((x, i) => (
               <option key={i} value={i}>
@@ -198,9 +257,9 @@ function TaskForm({ task: t, doc: d }) {
   );
 }
 function Reader({ doc: d, task: t }) {
-  const { mutate, show, star, toggle, daily } = useApp();
+  const { mutate, show, star, toggle, daily, db, go } = useApp();
   const target = t || daily.find((x) => x.doc === d.id);
-  const [state, setState] = useState("笔记暂存在服务内存中");
+  const [state, setState] = useState("笔记自动保存到数据库");
   const version = useRef(0);
   const pending = useRef(null);
   const timer = useRef();
@@ -213,7 +272,7 @@ function Reader({ doc: d, task: t }) {
     mutate("/documents/" + d.id + "/notes", "PUT", { notes: text }).then(
       (ok) => {
         if (version.current === current)
-          setState(ok ? "已保存到服务内存" : "保存失败，请重试");
+          setState(ok ? "已保存到数据库" : "保存失败，请重试");
       },
     );
   }
@@ -228,6 +287,26 @@ function Reader({ doc: d, task: t }) {
   return (
     <>
       <Meta doc={d} />
+      <div className="row pad">
+        <button
+          className="plain"
+          onClick={() => show("editDoc", { doc: d.id })}
+        >
+          编辑资料
+        </button>
+        {db.reviews.some((r) => r.doc === d.id) ? (
+          <button className="plain" onClick={() => go(5)}>
+            前往复习中心
+          </button>
+        ) : (
+          <button
+            className="plain"
+            onClick={() => show("review", { doc: d.id })}
+          >
+            制作复习卡
+          </button>
+        )}
+      </div>
       <h3>学习要点</h3>
       <p>{d.body || d.desc}</p>
       {d.url && (
@@ -329,19 +408,36 @@ function Profile({ topicsOnly }) {
             <input name="name" maxLength={8} required defaultValue={p.name} />
           </label>
           <p className="hint pad">
-            单人工作区 ·
-            暂未连接数据库。刷新页面会保留数据，重启后端将重置资料、计划和笔记。
+            单人工作区 · 资料、计划、笔记和问答已存入 PostgreSQL。
           </p>
           <p className="hint">
             问答模式 · {db.aiEnabled ? "已配置外部模型" : "本地资料检索"}
           </p>
+          <button
+            type="button"
+            className="plain pad"
+            onClick={() => {
+              const url = URL.createObjectURL(
+                new Blob([JSON.stringify(db, null, 2)], {
+                  type: "application/json",
+                }),
+              );
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "知屿学习记录.json";
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}
+          >
+            导出学习记录（含最近 100 条问答）
+          </button>
         </>
       )}
     </EntryForm>
   );
 }
 export function Dialogs() {
-  const { modal, db, close, daily, mutate, error } = useApp();
+  const { modal, db, close, daily, mutate, error, show } = useApp();
   const ref = useRef(),
     x = modal.type,
     d = db.docs.find((v) => v.id === modal.doc),
@@ -357,6 +453,10 @@ export function Dialogs() {
     topics: "管理学习主题",
     settings: "设置",
     add: "添加资料",
+    editDoc: "编辑资料",
+    review: "制作复习卡",
+    deleteReview: "移出复习？",
+    clearHistory: "清空全部问答记录？",
     bell: "今日提醒",
     search: "搜索知识库",
     read: d?.title,
@@ -380,7 +480,49 @@ export function Dialogs() {
         </div>
         {x === "read" && d && <Reader doc={d} task={t} />}
         {x === "search" && <SearchBox />}
-        {x === "add" && <Add />}
+        {(x === "add" || x === "editDoc") && <Add doc={d} />}
+        {x === "review" && (
+          <EntryForm
+            label="加入复习"
+            submit={(v) =>
+              mutate("/reviews/" + d.id, "POST", v, () =>
+                show("read", { doc: d.id }),
+              )
+            }
+          >
+            <label>
+              回忆问题
+              <input
+                name="text"
+                maxLength={220}
+                defaultValue={"如何用自己的话解释「" + d.title + "」？"}
+                required
+              />
+            </label>
+            <p className="hint">
+              将先显示问题，查看答案时优先使用你的笔记，其次使用资料正文。
+            </p>
+          </EntryForm>
+        )}
+        {(x === "deleteReview" || x === "clearHistory") && (
+          <EntryForm
+            label="确认删除"
+            submit={() =>
+              mutate(
+                x === "clearHistory" ? "/history" : "/reviews/" + d.id,
+                "DELETE",
+                undefined,
+                close,
+              )
+            }
+          >
+            <p>
+              {d
+                ? "只移除复习卡，保留原始资料和笔记。"
+                : "清空后无法恢复，知识库资料不受影响。"}
+            </p>
+          </EntryForm>
+        )}
         {x === "task" && <TaskForm task={t} doc={d} />}
         {x === "bell" &&
           (pending.length ? (
@@ -403,7 +545,7 @@ export function Dialogs() {
               )
             }
           >
-            <p>{d ? "同时删除该资料的笔记和关联任务。" : t?.title}</p>
+            <p>{d ? "将同时删除关联的笔记、计划、复习卡和问答。" : t?.title}</p>
           </EntryForm>
         )}
         {error && (

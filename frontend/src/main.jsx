@@ -26,6 +26,7 @@ import {
 import { Dashboard, Feed, Planner } from "./Dashboard";
 import { Dialogs } from "./Dialogs";
 import "./ui.css";
+import { ReviewCenter } from "./ReviewCenter";
 
 function Shell() {
   const { db, filter, page, go, show, daily } = useApp();
@@ -120,8 +121,10 @@ function Shell() {
             <Feed key={page} />
           ) : page === 3 ? (
             <Planner />
-          ) : (
+          ) : page === 4 ? (
             <Chat />
+          ) : (
+            <ReviewCenter />
           )}
         </div>
       </main>
@@ -136,10 +139,21 @@ function Chat() {
   }, [chat, waiting]);
   return (
     <section className="panel chat">
-      <h2>
-        <Sparkles />
-        向知识库提问
-      </h2>
+      <div className="between">
+        <h2>
+          <Sparkles />
+          向知识库提问
+        </h2>
+        {chat.length > 0 && (
+          <button
+            className="small"
+            disabled={waiting}
+            onClick={() => show("clearHistory")}
+          >
+            清空记录
+          </button>
+        )}
+      </div>
       <p className="hint pad">
         {db.aiEnabled
           ? "将问题和命中资料片段发送给已配置的模型。请勿输入敏感信息。"
@@ -239,7 +253,14 @@ function App() {
     timer.current = setTimeout(() => setToast(""), 2500);
   }
   async function refresh() {
-    setDb(await request("/workspace"));
+    const snapshot = await request("/workspace");
+    setDb(snapshot);
+    setChat(
+      snapshot.history
+        .slice()
+        .reverse()
+        .flatMap((item) => [{ mine: true, text: item.question }, item]),
+    );
   }
   function mutate(path, method, data, success) {
     // 顺序提交，避免较早的响应覆盖新修改。
@@ -247,7 +268,17 @@ function App() {
       .then(async () => {
         setError("");
         const result = await request(path, method, data);
-        await refresh();
+        const match = path.match(/^\/documents\/(\d+)\/(notes|bookmark)$/);
+        if (match) {
+          setDb((current) => ({
+            ...current,
+            docs: current.docs.map((doc) =>
+              doc.id === Number(match[1]) ? { ...doc, ...data } : doc,
+            ),
+          }));
+        } else {
+          await refresh();
+        }
         success?.(result);
         return true;
       })
@@ -279,8 +310,8 @@ function App() {
     setChat((c) => [...c, { mine: true, text }]);
     setWaiting(true);
     try {
-      const answer = await request("/ask", "POST", { text });
-      setChat((c) => [...c, answer]);
+      await request("/ask", "POST", { text });
+      await refresh();
     } catch (e) {
       setChat((c) => [...c, { text: e.message }]);
     } finally {
@@ -344,7 +375,7 @@ function App() {
       }}
     >
       <Shell />
-      {modal && <Dialogs key={modal.type} />}
+      {modal && <Dialogs key={modal.type + ":" + modal.doc} />}
       <div
         id="toast"
         role="status"

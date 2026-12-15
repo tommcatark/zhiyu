@@ -67,6 +67,14 @@ export function Feed() {
     (x) => (filter === -1 || x.cat === filter) && (page !== 2 || x.saved),
   );
   if (sort) list.sort((a, b) => a.min - b.min);
+  else if (page === 0) {
+    const finished = new Set(
+      db.tasks.filter((t) => t.completedOn).map((t) => t.doc),
+    );
+    const priority = (d) =>
+      d.score + (d.saved ? 6 : 0) - (finished.has(d.id) ? 45 : 0);
+    list.sort((a, b) => priority(b) - priority(a));
+  }
   const shown = page
     ? list
     : list.slice(offset).concat(list.slice(0, offset)).slice(0, 4);
@@ -120,7 +128,7 @@ export function Feed() {
       ) : (
         <Empty>暂无资料，点击右上角添加</Empty>
       )}
-      <p className="muted pad">匹配度按主题关键词估算 · 服务重启后记录会重置</p>
+      <p className="muted pad">匹配度根据标题和正文中的主题关键词估算</p>
     </section>
   );
 }
@@ -235,6 +243,32 @@ function Plan({ full = false }) {
     </section>
   );
 }
+function ReviewHint() {
+  const { db, today, go } = useApp();
+  const n = db.reviews.filter((r) => r.due <= today).length;
+  const overdue = db.tasks.filter(
+    (t) => !t.completedOn && t.date < today,
+  ).length;
+  if (!n && !overdue) return null;
+  return (
+    <section className="panel">
+      <h2>
+        <ListChecks />
+        学习提醒
+      </h2>
+      {n > 0 && (
+        <button className="plain more" onClick={() => go(5)}>
+          {n} 张复习卡待回顾
+        </button>
+      )}
+      {overdue > 0 && (
+        <button className="plain more" onClick={() => go(3)}>
+          {overdue} 项往日任务尚未完成
+        </button>
+      )}
+    </section>
+  );
+}
 function Heat() {
   const { db } = useApp();
   let cells = [],
@@ -308,6 +342,7 @@ export function Dashboard() {
         <Feed />
         <div className="rail">
           <Plan />
+          <ReviewHint />
           <Heat />
         </div>
       </div>

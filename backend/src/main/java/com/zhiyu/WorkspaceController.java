@@ -18,17 +18,20 @@ class WorkspaceController {
     Workspace workspace() { return service.snapshot(); }
 
     @PostMapping("/documents")
-    Document add(@RequestBody Material input) { return service.add(input); }
+    Document add(@RequestBody Material input) { return service.save(null,input); }
+
+    @PutMapping("/documents/{id}")
+    Document editDoc(@PathVariable long id,@RequestBody Material input) { return service.save(id,input); }
 
     @PutMapping("/documents/{id}/bookmark")
     void bookmark(@PathVariable long id,@RequestBody Mark input) {
-        service.updateDoc(id,input.saved(),null);
+        service.bookmark(id,input.saved());
     }
 
     @PutMapping("/documents/{id}/notes")
     void notes(@PathVariable long id,@RequestBody Notes input) {
         if (input.notes()==null) throw new IllegalArgumentException("缺少笔记字段");
-        service.updateDoc(id,null,input.notes());
+        service.notes(id,input.notes());
     }
 
     @DeleteMapping("/documents/{id}")
@@ -53,6 +56,23 @@ class WorkspaceController {
 
     @PostMapping("/ask")
     Answer ask(@RequestBody Question input) { return service.ask(input); }
+
+    @DeleteMapping("/history")
+    void clearHistory() { service.clearHistory(); }
+
+    @PostMapping("/reviews/{id}")
+    void review(@PathVariable long id,@RequestBody Question input) { service.createReview(id,input); }
+
+    @PutMapping("/reviews/{id}")
+    void rate(@PathVariable long id,@RequestBody Rating input) { service.rate(id,input); }
+
+    @DeleteMapping("/reviews/{id}")
+    void removeReview(@PathVariable long id) { service.removeReview(id); }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    ResponseEntity<Map<String,String>> conflict() {
+        return ResponseEntity.status(409).body(Map.of("message","数据已发生变化，请刷新后重试"));
+    }
 
     @ExceptionHandler({IllegalArgumentException.class,IllegalStateException.class,
             NoSuchElementException.class,HttpMessageNotReadableException.class})

@@ -1,21 +1,52 @@
 # 知屿 · 个人学习与知识管理
 
-用知屿整理技术资料、保存学习笔记、制定每日计划，也可以向自己的知识库提问。前端使用 React 19 和 Vite，后端使用 Spring Boot 3.4.4 和 Java 17。
+知屿把技术资料、学习笔记、任务和复习卡片放在同一个个人工作区里。前端使用 React 19 和 Vite，后端使用 Java 17、Spring Boot 3.4、Spring JDBC 和 PostgreSQL。Flyway 负责数据库迁移。
 
 ![知屿学习概览](docs/overview.png)
 
-## 从源码启动
+## 可以做什么
 
-准备 JDK 17 和 Node.js 22.12 或 24。在 Windows PowerShell 中运行以下命令。首次构建会下载依赖，如果系统缺少 Maven，构建脚本会自动下载并校验。
+- 收藏链接、粘贴正文，或从文字版 PDF、UTF-8 Markdown、TXT 中提取正文，检查后再保存。单个文件不超过 8 MB，PDF 最多 150 页，正文最多 35000 字符。不抓取网页、不保存上传的原始文件、不做图片 OCR。
+- 自动归类，按关键词、收藏和任务完成情况推荐资料。主题名称可改。Ctrl+K 可搜索标题、正文、笔记和主题。
+- 添加、编辑、删除学习计划。相同资料同一天只安排一次，支持完成与撤销。学习足迹按实际完成日期统计。
+- 阅读时写笔记、制作复习卡。先尝试回答，再查看笔记或原文。掌握后延长间隔，忘记后回到次日复习。
+- 在知识库提问并打开命中来源。问答历史保存在数据库，可查看最近 100 条或清空全部。设置中可以导出当前工作区 JSON，包含最近 100 条问答。
+- 首次启动默认加入 12 篇入门资料和 3 项待办。不会在重启后重复插入。
 
-```powershell
+## 运行环境
+
+默认只监听 127.0.0.1，适合单人本地使用。访问同一服务的客户端共享数据，没有登录和多用户隔离。请勿直接将服务暴露到公网。
+
+准备 JDK 17、Node.js 22.12 或 24、Maven 3.9 和 PostgreSQL。Windows 的 build.ps1 在找不到 Maven 时会自动下载并校验。
+
+```sh
 git clone https://github.com/tommcatark/zhiyu.git
 cd zhiyu
+```
+
+### 连接数据库
+
+在目标 PostgreSQL 数据库中选择项目专用的 zhiyu 架构。应用账号需要连接数据库，并在该架构中创建和维护表。若账号没有建架构权限，由库所有者执行下面的 SQL，先将示例角色名替换为实际应用角色。
+
+```sql
+CREATE SCHEMA IF NOT EXISTS zhiyu;
+GRANT USAGE, CREATE ON SCHEMA zhiyu TO zhiyu_app;
+```
+
+将 backend/zhiyu-local.properties.example 复制为同目录的 zhiyu-local.properties，填写 JDBC 地址、用户名和密码。该文件已被 Git 忽略，不在应用资源目录内。也可不创建本机文件，改用环境变量 ZHIYU_DB_URL、ZHIYU_DB_USER、ZHIYU_DB_PASSWORD。远程 PostgreSQL 应按提供商要求使用 TLS，使用连接池时请确认它支持数据库迁移。
+
+首次连接空架构会自动建表，脚本位于 backend/src/main/resources/db/migration。若希望从空白工作区开始，请在首次启动前设置 zhiyu.starter=false。对已初始化的数据库修改这个开关不会清空数据。
+
+### 构建和启动
+
+Windows PowerShell 在项目根目录执行以下命令。
+
+```powershell
 .\build.ps1
 .\start.cmd
 ```
 
-在 macOS 或 Linux 上安装 Maven 3.9，在项目根目录执行以下命令。
+已构建的压缩包可跳过构建步骤，配置数据库后双击 start.cmd。其他系统可直接运行以下命令。
 
 ```sh
 (cd frontend && npm ci && npm run build)
@@ -23,51 +54,46 @@ cd zhiyu
 java -jar backend/target/zhiyu.jar
 ```
 
-浏览器打开 [知屿](http://127.0.0.1:8820/)，按 Ctrl+C 停止。构建完成后，Windows 用户可以直接双击 `start.cmd` 再次启动。服务默认只监听本机。当前没有登录或用户隔离，同一进程的所有浏览器窗口共享资料。
+打开 [知屿](http://127.0.0.1:8820/)，按 Ctrl+C 停止。请先停止旧进程再重新构建 JAR。
 
-## 临时数据
+### IntelliJ IDEA 开发
 
-所有修改只保存在后端进程内存中。刷新网页后仍然保留，重启服务后恢复初始状态。旧版浏览器数据不会自动导入。未接入数据库，也不会创建数据表。
+1. 用 IDEA 打开 backend/pom.xml，选择作为 Maven 项目加载，项目 SDK 选择 17。
+2. 重新加载 Maven 项目，选择「知屿后端」运行配置，或直接运行 com.zhiyu.ZhiyuApplication。工作目录为 backend。JDBC 连接信息只放本机配置里。
+3. 前端在 frontend 下运行 npm ci、npm run dev，打开 http://127.0.0.1:5173/ 。Vite 将 /api 请求代理至 8820。若已生成 frontend/dist，Maven 打包时会把它放入 JAR 的静态资源目录。
 
-默认载入 reading.json 中的 12 篇入门资料，并为当天安排 3 项待办。学习足迹按任务实际完成日期统计。要从空工作区开始，请在服务未启动时运行以下命令。
+## 可选模型
 
-```powershell
-.\start.cmd --zhiyu.starter=false
-```
+不配置时只在本地匹配资料和笔记，返回原文摘录和来源。填写以下三个后端环境变量后，系统会把问题和命中的一个资料片段发送给兼容 Chat Completions 的模型。模型不可用时回退到检索结果。请使用脱敏材料。
 
-## 开发与构建
+| 环境变量 | 含义 |
+| --- | --- |
+| ZHIYU_AI_URL | 包含 /chat/completions 的完整请求地址 |
+| ZHIYU_AI_MODEL | 模型名称 |
+| ZHIYU_AI_KEY | 后端密钥，不能写入前端或提交至 Git |
 
-前端建议使用 Node.js 22.12 以上的长期支持版本或 Node.js 24。后端需要 JDK 17 和 Maven 3.9。可以将 backend/pom.xml 作为 Maven 工程导入开发工具。
+## 数据与接口
 
-- 在 frontend 中运行 `npm ci`、`npm run dev`。开发地址为 http://127.0.0.1:5173/ ，接口会代理到本机 8820 端口。
-- 在 backend 中运行 `mvn spring-boot:run`，也可以直接启动 ZhiyuApplication。若已有 JAR 在运行，请先停止以释放端口。
-- 在 backend 中运行 `mvn test` 检查资料、去重、问答、笔记和任务流程。
-- 重新打包时先停止服务，在根目录用 PowerShell 执行 `.\build.ps1`。该脚本会安装前端依赖、构建静态文件并执行 Maven 测试和打包。若系统找不到 Maven，将从 Maven Central 下载 3.9.9，校验 SHA-512 后解压到项目的 .tools。
-- 也可以手动在 frontend 下运行 `npm run build`，然后在 backend 下运行 `mvn clean package`。生成的文件为 backend/target/zhiyu.jar。
-
-## 功能与接口
+工作区使用 profile、topic、document、task、review、conversation 六张业务表。删除资料会同时删除关联任务、笔记、复习卡和相关问答。资料标题、非空链接和资料当天计划均有唯一约束。复习评分在事务中锁定对应卡片，防止并发重复推进。
 
 | 路径 | 用途 |
 | --- | --- |
-| GET /api/workspace | 返回资料、任务、个人设置和模型可用配置 |
-| POST /api/documents | 添加资料并按关键词分类，检查重复标题与链接 |
-| PUT /api/documents/{id}/bookmark | 传入 saved 布尔值以更新收藏 |
-| PUT /api/documents/{id}/notes | 传入 notes 字符串以自动保存笔记 |
-| DELETE /api/documents/{id} | 删除资料及关联任务 |
-| POST /api/tasks | 新建计划，指定 title、date、min，可选 doc 资料编号 |
-| PUT 或 DELETE /api/tasks/{id} | 修改或删除任务 |
-| PUT /api/tasks/{id}/completion | 传入 done 布尔值以更新完成状态 |
-| PUT /api/profile | 更新昵称和四个主题名称 |
-| POST /api/ask | 传入 text 问题，获取内容、来源类型与资料编号 |
+| GET /api/workspace | 返回工作区和问答历史 |
+| POST /api/import | 提取上传文件的标题和正文，不直接入库 |
+| POST /api/documents | 添加资料并分类 |
+| PUT、DELETE /api/documents/{id} | 修改或删除资料 |
+| PUT /api/documents/{id}/bookmark | 设置收藏状态 |
+| PUT /api/documents/{id}/notes | 保存笔记 |
+| POST /api/tasks | 创建学习任务 |
+| PUT、DELETE /api/tasks/{id} | 修改或删除任务 |
+| PUT /api/tasks/{id}/completion | 完成或撤销任务 |
+| PUT /api/profile | 更新昵称和学习主题 |
+| POST /api/ask | 提问并保存问答 |
+| DELETE /api/history | 清空所有问答 |
+| POST、PUT、DELETE /api/reviews/{文档编号} | 创建复习卡、评分或移出复习 |
 
-界面使用 Ctrl+K 搜索当前工作区。资料链接仅用于打开来源页，需粘贴正文才能分析正文。卡片分数根据关键词估算，主题重命名不清空原有分类。
+## 测试
 
-## 可选大模型
-
-默认问答只在资料和笔记中检索，返回相关原文。若要调用兼容 Chat Completions 的服务，在启动前为后端设置以下三个环境变量。
-
-- ZHIYU_AI_URL 填写完整请求地址，包含 /chat/completions。
-- ZHIYU_AI_MODEL 填写模型名。
-- ZHIYU_AI_KEY 填写密钥，仅放在后端环境变量中。
-
-三个变量均有值时，提问会将问题和匹配片段发往所配置的模型服务。若服务不可用，页面会改为显示原文。请使用公开或脱敏资料。
+- 后端在 backend 目录运行 `mvn test`，使用 H2 的 PostgreSQL 模式以及本机临时模拟模型服务，无需外部密钥。
+- PostgreSQL 集成测试先构建 JAR，设置 TEST_JDBC_URL、TEST_DB_USER、TEST_DB_PASSWORD，地址须为本机专用测试库，格式如 `jdbc:postgresql://127.0.0.1:5432/zhiyu_test`。根目录执行 `node tests/postgres.mjs`，脚本在 18824 端口启动并重启应用，验证并发去重、评分互斥、数据持久化和关联删除。
+- 浏览器测试必须单独使用一个启用了初始资料、无外部模型的空测试库，启动 JAR 时加 `--server.port=18820`。在 frontend 下运行 `npx playwright install chromium` 或将 CHROME_PATH 指向本机 Chrome。设置 ZHIYU_E2E=isolated 后运行 `npm run test:e2e`。测试会写入记录并清空问答，禁止使用个人工作区。
