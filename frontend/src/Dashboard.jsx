@@ -1,0 +1,316 @@
+import { useState } from "react";
+import {
+  Bookmark,
+  Clock3,
+  Sparkles,
+  RefreshCw,
+  CalendarDays,
+  Play,
+  Plus,
+  Activity,
+  ListChecks,
+  Check,
+  PencilLine,
+} from "lucide-react";
+import {
+  useApp,
+  Tag,
+  Art,
+  Empty,
+  IconButton,
+  dateKey,
+  glyph,
+  pages,
+} from "./common";
+
+export function Meta({ doc: d }) {
+  return (
+    <div className="meta">
+      <Tag cat={d.cat} />
+      <span className="match">
+        <Sparkles />
+        {d.score}% 匹配
+      </span>
+      <span className="time">
+        <Clock3 />
+        {d.min} 分钟
+      </span>
+    </div>
+  );
+}
+function Article({ doc: d }) {
+  const { show, star } = useApp();
+  return (
+    <article className="article">
+      <Art scene={d.cat} />
+      <div className="copy">
+        <Meta doc={d} />
+        <h3>
+          <button onClick={() => show("read", { doc: d.id })}>{d.title}</button>
+        </h3>
+        <p>{d.desc}</p>
+      </div>
+      <IconButton
+        icon={Bookmark}
+        label={d.saved ? "取消收藏" : "收藏"}
+        className={d.saved ? "saved" : ""}
+        onClick={() => star(d)}
+      />
+    </article>
+  );
+}
+export function Feed() {
+  const { page, filter, setFilter, topics, db } = useApp();
+  const [sort, setSort] = useState(false),
+    [offset, setOffset] = useState(0);
+  let list = db.docs.filter(
+    (x) => (filter === -1 || x.cat === filter) && (page !== 2 || x.saved),
+  );
+  if (sort) list.sort((a, b) => a.min - b.min);
+  const shown = page
+    ? list
+    : list.slice(offset).concat(list.slice(0, offset)).slice(0, 4);
+  const Heading = page ? glyph[page] : Sparkles;
+  return (
+    <section className="feed">
+      <div className="head">
+        <h2>
+          <Heading />
+          {page ? pages[page] + " · " + list.length : "AI 精选"}
+        </h2>
+        {page === 0 && list.length > 4 ? (
+          <button
+            className="small"
+            onClick={() => setOffset((offset + 4) % list.length)}
+          >
+            <RefreshCw />
+            换一批
+          </button>
+        ) : (
+          <button className="small" onClick={() => setSort(!sort)}>
+            <Clock3 />
+            {sort ? "恢复排序" : "用时最短"}
+          </button>
+        )}
+      </div>
+      <div className="filters">
+        {["全部", ...topics].map((name, i) =>
+          i === 5 &&
+          !db.docs.some((d) => d.cat === 4) &&
+          filter !== 4 ? null : (
+            <button
+              key={i}
+              className={filter === i - 1 ? "on" : ""}
+              onClick={() => {
+                setFilter(i - 1);
+                setOffset(0);
+              }}
+            >
+              {name}
+            </button>
+          ),
+        )}
+      </div>
+      {list.length ? (
+        <div className={"stack " + (page ? "library" : "")}>
+          {shown.map((d) => (
+            <Article key={d.id} doc={d} />
+          ))}
+        </div>
+      ) : (
+        <Empty>暂无资料，点击右上角添加</Empty>
+      )}
+      <p className="muted pad">匹配度按主题关键词估算 · 服务重启后记录会重置</p>
+    </section>
+  );
+}
+function Banner() {
+  const { daily, db, start, show } = useApp(),
+    a = daily.filter((t) => !t.completedOn);
+  const date = new Date(),
+    h = date.getHours(),
+    g =
+      h < 6
+        ? "凌晨好"
+        : h < 11
+          ? "早上好"
+          : h < 14
+            ? "中午好"
+            : h < 18
+              ? "下午好"
+              : "晚上好";
+  return (
+    <section className="banner">
+      <Art scene="banner" />
+      <div className="date">
+        <CalendarDays />
+        {date.getMonth() + 1} 月 {date.getDate()} 日　星期
+        {"日一二三四五六"[date.getDay()]}
+      </div>
+      <h2>
+        {g}，{db.profile.name}
+      </h2>
+      <p>
+        {a.length ? (
+          <>
+            今天还有 <strong>{a.length}</strong> 项学习任务，预计需要{" "}
+            <strong>{a.reduce((s, t) => s + t.min, 0)}</strong> 分钟。
+          </>
+        ) : daily.length ? (
+          "今日计划已完成，给自己放个小假吧。"
+        ) : (
+          "挑一个感兴趣的主题，开始今天的学习。"
+        )}
+      </p>
+      {a.length ? (
+        <button className="primary" onClick={() => start(a[0])}>
+          <Play />
+          继续学习
+        </button>
+      ) : (
+        <button className="primary" onClick={() => show("task")}>
+          <Plus />
+          添加任务
+        </button>
+      )}
+    </section>
+  );
+}
+export function Tasks({ items, edit = false }) {
+  const { show, start, toggle } = useApp();
+  return items.map((t) => (
+    <div key={t.id} className={"task " + (t.completedOn ? "done" : "")}>
+      <button
+        className="tick"
+        aria-pressed={!!t.completedOn}
+        aria-label={(t.completedOn ? "撤销完成 " : "完成任务 ") + t.title}
+        onClick={() => toggle(t)}
+      >
+        {t.completedOn && <Check />}
+      </button>
+      <button className="taskText" onClick={() => start(t)}>
+        {t.title}
+      </button>
+      <small>{t.min} 分钟</small>
+      {edit && (
+        <IconButton
+          icon={PencilLine}
+          label="编辑任务"
+          onClick={() => show("task", { task: t.id })}
+        />
+      )}
+    </div>
+  ));
+}
+function Plan({ full = false }) {
+  const { daily, go, show } = useApp();
+  const n = daily.filter((t) => t.completedOn).length;
+  return (
+    <section className="panel">
+      <div className="head">
+        <h2>
+          <ListChecks />
+          今日计划
+        </h2>
+        <span className="badge">
+          {n} / {daily.length} 已完成
+        </span>
+      </div>
+      <div className="progress">
+        <div
+          style={{ width: (daily.length ? (100 * n) / daily.length : 0) + "%" }}
+        />
+      </div>
+      <Tasks items={daily} edit={full} />
+      {full || !daily.length ? (
+        <button className="plain more" onClick={() => show("task")}>
+          <Plus />
+          添加任务
+        </button>
+      ) : (
+        <button className="plain more" onClick={() => go(3)}>
+          查看全部计划
+        </button>
+      )}
+    </section>
+  );
+}
+function Heat() {
+  const { db } = useApp();
+  let cells = [],
+    days = 0;
+  for (let i = 118; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dt = dateKey(d),
+      count = db.tasks.filter((t) => t.completedOn === dt).length;
+    if (count) days++;
+    cells.push(
+      <div
+        key={dt}
+        title={dt + " · " + count + " 项已完成"}
+        className={"cell l" + Math.min(4, count)}
+      />,
+    );
+  }
+  return (
+    <section className="panel">
+      <div className="head">
+        <h2>
+          <Activity />
+          学习足迹
+        </h2>
+        <span className="muted">近 17 周</span>
+      </div>
+      <div className="heat">{cells}</div>
+      <div className="between muted pad" style={{ marginBottom: 0 }}>
+        <span>
+          累计学习 <b style={{ color: "var(--violet)" }}>{days}</b> 天
+        </span>
+        <div className="legend">
+          少{" "}
+          {[0, 1, 2, 3, 4].map((i) => (
+            <i key={i} className={"cell l" + i} />
+          ))}{" "}
+          多
+        </div>
+      </div>
+    </section>
+  );
+}
+export function Planner() {
+  const { today, db } = useApp();
+  const dates = [...new Set(db.tasks.map((t) => t.date))]
+    .filter((d) => d !== today)
+    .sort();
+  return (
+    <div className="columns">
+      <div className="stack">
+        <Plan full />
+        {dates.map((d) => (
+          <section className="panel" key={d}>
+            <h2>
+              {d} · {d > today ? "待学习" : "往日计划"}
+            </h2>
+            <Tasks items={db.tasks.filter((t) => t.date === d)} edit />
+          </section>
+        ))}
+      </div>
+      <Heat />
+    </div>
+  );
+}
+export function Dashboard() {
+  return (
+    <>
+      <Banner />
+      <div className="columns">
+        <Feed />
+        <div className="rail">
+          <Plan />
+          <Heat />
+        </div>
+      </div>
+    </>
+  );
+}
