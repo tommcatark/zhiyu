@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static com.zhiyu.Models.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
@@ -13,33 +12,59 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.ActiveProfiles;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(properties={
     "spring.datasource.url=jdbc:h2:mem:testing;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
     "spring.datasource.username=sa","spring.datasource.password=",
-    "zhiyu.starter=false","zhiyu.ai.url=","zhiyu.ai.key=","zhiyu.ai.model="
+    "zhiyu.ai.url=","zhiyu.ai.key=","zhiyu.ai.model="
 })
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 @Transactional
 class WorkspaceTest {
     @Autowired WorkspaceService service;
-    @Autowired ObjectMapper mapper;
     @Autowired MockMvc mvc;
     private Document create() {
         return service.save(null,new Material("Java 线程池","线程池的任务队列","",-1));
     }
 
-    @Test void initializationIsIdempotent() throws Exception {
-        assertTrue(service.snapshot().docs().isEmpty());
-        service.initialize(true,mapper);
-        assertTrue(service.snapshot().docs().isEmpty());
+    @Test void newWorkspaceContainsOnlyPreferences() {
+        var w=service.snapshot();
+        assertEquals(4,w.profile().topics().size());
+        assertTrue(w.docs().isEmpty() && w.tasks().isEmpty() && w.history().isEmpty() && w.reviews().isEmpty());
+    }
+
+    @Test void staleNoteCannotOverwriteNewerText() throws Exception {
+        var d=create();
+        String path="/api/documents/"+d.id()+"/notes";
+        String first="{\"notes\":\"窗口一\",\"noteVersion\":0}";
+        mvc.perform(put(path).contentType("application/json").content(first))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.noteVersion").value(1));
+        mvc.perform(put(path).contentType("application/json").content(first.replace("一","二")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").isString());
+        assertEquals("窗口一",service.snapshot().docs().get(0).notes());
+    }
+
+    @Test void invalidVersionOrIdentifierReturnsReadableError() throws Exception {
+        mvc.perform(put("/api/documents/1/notes").contentType("application/json").content("{\"notes\":\"旧请求\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isString());
+        mvc.perform(delete("/api/tasks/abc")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").isString());
+        mvc.perform(multipart("/api/import")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test void duplicateTopicCaseInsensitive() {
+        var p=new Profile("学习者",List.of("Java","JAVA","AI","算法"));
+        assertThrows(IllegalArgumentException.class,()->service.settings(p));
     }
 
     @Test void editingPreservesNotesAndFavorite(){
         long id=create().id();
-        service.notes(id,"关注指标");
+        service.notes(id,"关注指标",0L);
         service.bookmark(id,true);
         Document item=service.save(id,new Material("RAG 知识库","向量检索","",-1));
         assertEquals(0,item.cat());

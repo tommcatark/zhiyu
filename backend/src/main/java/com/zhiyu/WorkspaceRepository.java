@@ -20,7 +20,7 @@ class WorkspaceRepository {
             r.getLong("id"), r.getInt("topic_id"), r.getInt("minutes"), r.getInt("score"),
             r.getString("title"), r.getString("summary"), r.getString("body"),
             Objects.toString(r.getString("url"), ""), r.getString("advice"), r.getBoolean("saved"),
-            r.getString("notes"));
+            r.getString("notes"), r.getLong("note_version"));
     private static final RowMapper<Task> TASK = (r, i) -> new Task(r.getLong("id"), r.getString("title"),
             r.getObject("document_id", Long.class), r.getObject("planned_on", LocalDate.class),
             r.getInt("minutes"), r.getObject("completed_on", LocalDate.class));
@@ -40,16 +40,6 @@ class WorkspaceRepository {
 
     private void requireRow(int affected) {
         if (affected == 0) throw new NoSuchElementException();
-    }
-
-    boolean initialized() {
-        return db.queryForObject("select count(*) from zhiyu.profile", Integer.class) != 0;
-    }
-
-    void initialize(Profile p) {
-        db.update("insert into zhiyu.profile(id,nickname) values(1,?)",p.name());
-        for (int i=0;i<4;i++) db.update("insert into zhiyu.topic(id,name) values(?,?)",i,p.topics().get(i));
-        db.update("insert into zhiyu.topic(id,name) values(4,'其他资料')");
     }
 
     Profile profile() {
@@ -92,8 +82,16 @@ class WorkspaceRepository {
         requireRow(db.update("update zhiyu.document set saved=? where id=?",value,id));
     }
 
-    void notes(long id, String value) {
-        requireRow(db.update("update zhiyu.document set notes=? where id=?",value,id));
+    Notes notes(long id, String value, long version) {
+        int changed=db.update("""
+            update zhiyu.document set notes=?,note_version=note_version+1
+            where id=? and note_version=?
+            """,value,id,version);
+        if (changed==0) {
+            document(id); // 已删除的资料应返回 404。
+            throw new IllegalStateException("另一窗口已修改笔记。请先复制草稿，再刷新页面合并修改。");
+        }
+        return new Notes(value,version+1);
     }
 
     void removeDoc(long id) {

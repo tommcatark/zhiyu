@@ -261,24 +261,48 @@ function Reader({ doc: d, task: t }) {
   const target = t || daily.find((x) => x.doc === d.id);
   const [state, setState] = useState("笔记自动保存到数据库");
   const version = useRef(0);
+  const revision = useRef(d.noteVersion);
+  const dirty = useRef(false);
   const pending = useRef(null);
   const timer = useRef();
   function flush() {
     clearTimeout(timer.current);
+    timer.current = null;
     if (pending.current === null) return;
     const text = pending.current;
     pending.current = null;
     const current = version.current;
-    mutate("/documents/" + d.id + "/notes", "PUT", { notes: text }).then(
-      (ok) => {
-        if (version.current === current)
-          setState(ok ? "已保存到数据库" : "保存失败，请重试");
+    mutate(
+      "/documents/" + d.id + "/notes",
+      "PUT",
+      () => ({ notes: text, noteVersion: revision.current }),
+      (saved) => {
+        revision.current = saved.noteVersion;
       },
-    );
+    ).then((ok) => {
+      if (version.current === current) {
+        dirty.current = !ok;
+        if (!ok) pending.current = text;
+        setState(ok ? "已保存到数据库" : "保存失败，请保留草稿并按提示重试");
+      }
+    });
   }
-  useEffect(() => () => flush(), []);
+  useEffect(() => {
+    const warn = (event) => {
+      if (dirty.current) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      if (timer.current) flush();
+    };
+  }, []);
   function note(text) {
     ++version.current;
+    dirty.current = true;
     setState("正在保存…");
     pending.current = text;
     clearTimeout(timer.current);
@@ -336,6 +360,11 @@ function Reader({ doc: d, task: t }) {
       </label>
       <div className="hint" role="status">
         {state}
+        {state.startsWith("保存失败") && (
+          <button className="plain" onClick={flush}>
+            重试保存
+          </button>
+        )}
       </div>
       <div className="actions">
         <IconButton
@@ -379,7 +408,7 @@ function Reader({ doc: d, task: t }) {
   );
 }
 function Profile({ topicsOnly }) {
-  const { db, mutate, close } = useApp(),
+  const { db, mutate, close, notify } = useApp(),
     p = db.profile;
   return (
     <EntryForm
@@ -390,7 +419,10 @@ function Profile({ topicsOnly }) {
           topicsOnly
             ? { ...p, topics: Object.values(v) }
             : { ...p, name: v.name },
-          close,
+          () => {
+            close();
+            notify("设置已保存");
+          },
         )
       }
     >

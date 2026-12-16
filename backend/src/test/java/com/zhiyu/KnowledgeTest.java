@@ -14,7 +14,7 @@ import org.springframework.mock.web.MockMultipartFile;
 
 class KnowledgeTest {
     private final Models.Document item = new Models.Document(5,1,10,80,
-            "线程池","原理","池中任务等待队列","", "测试",false,"提交任务有序执行");
+            "线程池","原理","池中任务等待队列","", "测试",false,"提交任务有序执行",0);
 
     @Test void localMatchingUsesNotesOrDeclines(){
         var knowledge=new Knowledge("","","");

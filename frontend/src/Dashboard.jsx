@@ -60,7 +60,7 @@ function Article({ doc: d }) {
   );
 }
 export function Feed() {
-  const { page, filter, setFilter, topics, db } = useApp();
+  const { page, filter, setFilter, topics, db, show, go } = useApp();
   const [sort, setSort] = useState(false),
     [offset, setOffset] = useState(0);
   let list = db.docs.filter(
@@ -84,9 +84,9 @@ export function Feed() {
       <div className="head">
         <h2>
           <Heading />
-          {page ? pages[page] + " · " + list.length : "AI 精选"}
+          {page ? pages[page] + " · " + list.length : "推荐阅读"}
         </h2>
-        {page === 0 && list.length > 4 ? (
+        {list.length <= 1 ? null : page === 0 && list.length > 4 ? (
           <button
             className="small"
             onClick={() => setOffset((offset + 4) % list.length)}
@@ -126,9 +126,32 @@ export function Feed() {
           ))}
         </div>
       ) : (
-        <Empty>暂无资料，点击右上角添加</Empty>
+        <div className="panel welcome">
+          <Empty>
+            <h3>
+              {filter !== -1
+                ? "这个主题暂时没有资料"
+                : page === 2
+                  ? "还没有收藏"
+                  : "从第一篇资料开始"}
+            </h3>
+            <p>
+              {page === 2
+                ? "在知识库中点击书签，即可在这里找到它。"
+                : "导入 PDF、Markdown、TXT，或粘贴链接和正文。"}
+            </p>
+            <button
+              className="plain"
+              onClick={() => (page === 2 ? go(1) : show("add"))}
+            >
+              {page === 2 ? "浏览知识库" : "添加第一篇资料"}
+            </button>
+          </Empty>
+        </div>
       )}
-      <p className="muted pad">匹配度根据标题和正文中的主题关键词估算</p>
+      {list.length > 0 && (
+        <p className="muted pad">匹配度根据标题和正文中的主题关键词估算</p>
+      )}
     </section>
   );
 }
@@ -299,7 +322,7 @@ function Heat() {
       <div className="heat">{cells}</div>
       <div className="between muted pad" style={{ marginBottom: 0 }}>
         <span>
-          累计学习 <b style={{ color: "var(--violet)" }}>{days}</b> 天
+          期间学习 <b style={{ color: "var(--violet)" }}>{days}</b> 天
         </span>
         <div className="legend">
           少{" "}
@@ -334,6 +357,25 @@ export function Planner() {
     </div>
   );
 }
+function Overview() {
+  const { db, go } = useApp();
+  const items = [
+    ["资料", db.docs.length, 1],
+    ["收藏", db.docs.filter((d) => d.saved).length, 2],
+    ["笔记", db.docs.filter((d) => d.notes.trim()).length, 1],
+    ["复习卡", db.reviews.length, 5],
+  ];
+  return (
+    <section className="panel counts" aria-label="知识统计">
+      {items.map(([label, count, page]) => (
+        <button key={label} onClick={() => go(page)}>
+          <b>{count}</b>
+          <span>{label}</span>
+        </button>
+      ))}
+    </section>
+  );
+}
 export function Dashboard() {
   return (
     <>
@@ -341,6 +383,7 @@ export function Dashboard() {
       <div className="columns">
         <Feed />
         <div className="rail">
+          <Overview />
           <Plan />
           <ReviewHint />
           <Heat />

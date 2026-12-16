@@ -7,9 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
@@ -45,15 +43,4 @@ class ImportController {
         if(text.length()>35000) throw new IllegalArgumentException("正文超过 35000 字符，请拆分文件");
         return Map.of("title",title,"body",text);
     }
-}
-
-@RestControllerAdvice
-class UploadErrors {
-    @ExceptionHandler(MaxUploadSizeExceededException.class)
-    @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
-    Map<String,String> tooLarge() { return Map.of("message","请上传不超过 8 MB 的文件"); }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    Map<String,String> invalid(IllegalArgumentException e) {return Map.of("message",e.getMessage());}
 }

@@ -1,9 +1,5 @@
 package com.zhiyu;
 
-import java.util.Map;
-import java.util.NoSuchElementException;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.*;
 import static com.zhiyu.Models.*;
 
@@ -29,9 +25,9 @@ class WorkspaceController {
     }
 
     @PutMapping("/documents/{id}/notes")
-    void notes(@PathVariable long id,@RequestBody Notes input) {
+    Notes notes(@PathVariable long id,@RequestBody Notes input) {
         if (input.notes()==null) throw new IllegalArgumentException("缺少笔记字段");
-        service.notes(id,input.notes());
+        return service.notes(id,input.notes(),input.noteVersion());
     }
 
     @DeleteMapping("/documents/{id}")
@@ -68,18 +64,4 @@ class WorkspaceController {
 
     @DeleteMapping("/reviews/{id}")
     void removeReview(@PathVariable long id) { service.removeReview(id); }
-
-    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
-    ResponseEntity<Map<String,String>> conflict() {
-        return ResponseEntity.status(409).body(Map.of("message","数据已发生变化，请刷新后重试"));
-    }
-
-    @ExceptionHandler({IllegalArgumentException.class,IllegalStateException.class,
-            NoSuchElementException.class,HttpMessageNotReadableException.class})
-    ResponseEntity<Map<String,String>> error(Exception e) {
-        int code=e instanceof NoSuchElementException?404:e instanceof IllegalStateException?409:400;
-        String message=code==404?"记录不存在，请刷新页面":
-                e instanceof HttpMessageNotReadableException?"请求格式不正确":e.getMessage();
-        return ResponseEntity.status(code).body(Map.of("message",message));
-    }
 }

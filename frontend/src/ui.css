@@ -1216,3 +1216,38 @@ h3 {
   margin-right: 12px;
   cursor: pointer;
 }
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 18px 8px;
+}
+.counts button {
+  display: grid;
+  gap: 4px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.counts button + button {
+  border-left: 1px solid #eeedf6;
+}
+.counts b {
+  font-size: 21px;
+  color: var(--violet);
+}
+.counts button:hover span {
+  color: var(--violet);
+}
+.welcome .empty h3 {
+  margin: 10px auto 0;
+  color: #383657;
+}
+.welcome .empty p {
+  margin: 4px 0 14px;
+  font-size: 14px;
+}
+.chat .filters button {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

@@ -159,15 +159,22 @@ function Chat() {
           ? "将问题和命中资料片段发送给已配置的模型。请勿输入敏感信息。"
           : "当前使用本地关键词检索，显示资料或笔记原文。未配置大模型。"}
       </p>
-      <div className="filters">
-        {["如何排查接口超时？", "RAG 怎么做？", "线程池参数", "滑动窗口"].map(
-          (q) => (
-            <button key={q} disabled={waiting} onClick={() => ask(q)}>
-              {q}
-            </button>
-          ),
-        )}
-      </div>
+      {db.docs.length > 0 && (
+        <div className="filters">
+          {db.docs
+            .filter((d) => d.notes || d.body)
+            .slice(0, 3)
+            .map((d) => (
+              <button
+                key={d.id}
+                disabled={waiting}
+                onClick={() => ask(d.title)}
+              >
+                {d.title}
+              </button>
+            ))}
+        </div>
+      )}
       <div ref={scroll} className="convo" aria-live="polite">
         {chat.length ? (
           chat.map((m, i) => {
@@ -191,7 +198,11 @@ function Chat() {
             );
           })
         ) : (
-          <Empty>试试上面的问题，或输入你想了解的知识点</Empty>
+          <Empty>
+            {db.docs.length
+              ? "输入资料标题或笔记中的关键词，查找相关内容"
+              : "知识库还是空的，添加资料后就能检索正文和笔记"}
+          </Empty>
         )}
         {waiting && <div className="hint">正在查询…</div>}
       </div>
@@ -206,13 +217,14 @@ function Chat() {
       >
         <input
           id="question"
+          disabled={!db.docs.length}
           name="question"
           maxLength={200}
           required
           aria-label="问题"
           placeholder="输入一个问题…"
         />
-        <button disabled={waiting} className="primary">
+        <button disabled={waiting || !db.docs.length} className="primary">
           <SendHorizontal />
           提问
         </button>
@@ -267,13 +279,16 @@ function App() {
     const operation = queue.current
       .then(async () => {
         setError("");
-        const result = await request(path, method, data);
+        const body = typeof data === "function" ? data() : data;
+        const result = await request(path, method, body);
         const match = path.match(/^\/documents\/(\d+)\/(notes|bookmark)$/);
         if (match) {
           setDb((current) => ({
             ...current,
             docs: current.docs.map((doc) =>
-              doc.id === Number(match[1]) ? { ...doc, ...data } : doc,
+              doc.id === Number(match[1])
+                ? { ...doc, ...(result ?? body) }
+                : doc,
             ),
           }));
         } else {
@@ -306,12 +321,14 @@ function App() {
     };
   }, []);
   async function ask(text) {
-    if (waiting || !text.trim()) return;
+    if (waiting || !text.trim() || !db.docs.length) return;
     setChat((c) => [...c, { mine: true, text }]);
     setWaiting(true);
     try {
       await request("/ask", "POST", { text });
-      await refresh();
+      const synced = queue.current.then(refresh);
+      queue.current = synced.catch(() => false);
+      await synced;
     } catch (e) {
       setChat((c) => [...c, { text: e.message }]);
     } finally {

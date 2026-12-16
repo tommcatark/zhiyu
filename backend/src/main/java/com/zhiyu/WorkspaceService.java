@@ -1,13 +1,10 @@
 package com.zhiyu;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.dao.DuplicateKeyException;
-import java.io.IOException;
 import java.net.URI;
 import java.time.*;
 import java.util.*;
@@ -25,32 +22,6 @@ class WorkspaceService {
         this.store=store;
         this.knowledge=knowledge;
         this.clock=clock;
-    }
-
-    public void initialize(boolean starter, ObjectMapper mapper) throws IOException {
-        if (store.initialized()) return;
-        var profile=new Profile("小林",List.of("AI 应用","Java 后端","算法刷题","系统设计"));
-        Reading[] readings;
-        try(var input=new ClassPathResource("reading.json").getInputStream()) {
-            readings=mapper.readValue(input, Reading[].class);
-        }
-        store.initialize(profile);
-        if(!starter) return;
-        var docs=new Document[readings.length];
-        for(int i=readings.length-1;i>=0;i--){
-            var r=readings[i];
-            var m=new Material(r.title(),r.body(),"",r.cat());
-            docs[i]=store.write(null,knowledge.classify(0,m,profile.topics(),r));
-        }
-        var today=LocalDate.now(clock);
-        for(int i:List.of(5,0,2)){
-            var title=switch(i){
-                case 5 -> "复习 MySQL 索引";
-                case 0 -> "Spring AI 知识库实战";
-                default -> "滑动窗口专项练习";
-            };
-            store.savePlan(null,new Plan(title,docs[i].id(),today,docs[i].min()));
-        }
     }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
@@ -87,16 +58,17 @@ class WorkspaceService {
         int cat=input.cat()==null?-1:input.cat();
         if(cat< -1 || cat>4) throw new IllegalArgumentException("无效主题");
         var material=new Material(title,body,url,cat);
-        var result=knowledge.classify(0,material,store.profile().topics(),null);
+        var result=knowledge.classify(material,store.profile().topics());
         try {return store.write(id,result);}
         catch(DuplicateKeyException e){throw new IllegalStateException("已收录相同标题或链接");}
     }
 
     public void bookmark(long id, Boolean saved){store.bookmark(id,selected(saved));}
-    public void notes(long id,String notes){
+    public Notes notes(long id, String notes, Long version){
         if(notes==null || notes.length()>8000 || notes.indexOf(0)>=0)
             throw new IllegalArgumentException("请输入有效笔记，最多 8000 个字符");
-        store.notes(id,notes);
+        if(version==null || version<0) throw new IllegalArgumentException("请提供笔记版本号");
+        return store.notes(id,notes,version);
     }
     public void deleteDoc(long id){store.removeDoc(id);}
 
@@ -116,7 +88,7 @@ class WorkspaceService {
         if(input.topics()==null || input.topics().size()!=4)
             throw new IllegalArgumentException("请填写四个学习主题");
         var topics=input.topics().stream().map(t->required(t,9)).toList();
-        if(topics.stream().distinct().count()!=4 || topics.contains("其他资料"))
+        if(topics.stream().map(t -> t.toLowerCase(Locale.ROOT)).distinct().count()!=4 || topics.contains("其他资料"))
             throw new IllegalArgumentException("主题不能重名或使用保留名称");
         store.profile(new Profile(name,topics));
     }

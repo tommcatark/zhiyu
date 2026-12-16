@@ -36,7 +36,7 @@ class Knowledge {
         return !url.isBlank() && !model.isBlank() && !key.isBlank();
     }
 
-    Document classify(long id, Material input, List<String> topics, Reading reading) {
+    Document classify(Material input, List<String> topics) {
         String text = (input.title()+" "+input.body()).toLowerCase(Locale.ROOT);
         List<List<String>> matches = new ArrayList<>();
         int best = 4, high = 0;
@@ -56,8 +56,8 @@ class Knowledge {
                 : body.substring(0,Math.min(120,body.length()));
         String tip = hits.isEmpty() ? "没有匹配到主题词，建议先浏览目录。" :
                 "匹配词包括 "+String.join("、",hits)+"。试着提炼一个能在项目里验证的问题。";
-        return new Document(id, cat, reading==null?minutes:reading.min(), score, input.title(),
-                reading==null?desc:reading.desc(), body, input.url(), reading==null?tip:reading.tip(),false,"");
+        return new Document(0, cat, minutes, score, input.title(), desc, body, input.url(),
+                tip, false, "", 0);
     }
 
     private int rate(String field, Set<String> terms) {
@@ -89,6 +89,7 @@ class Knowledge {
             }
         }
         if(best==null) return new Answer("没有找到相关资料，试试换个关键词。",null,"知识库检索");
+        if(passage.isBlank() && !best.notes().isBlank()) { passage=best.notes(); note=true; }
         if(passage.isBlank()) return new Answer("只有标题和链接，补充正文后可检索内容。",best.id(),"知识库检索");
         String lower = passage.toLowerCase(Locale.ROOT);
         int pos=terms.stream().mapToInt(lower::indexOf).filter(n->n>=0).min().orElse(0);

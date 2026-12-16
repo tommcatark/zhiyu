@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
+import { createServer, connect } from "node:net";
 const url = process.env.TEST_JDBC_URL;
 if (
   !/^jdbc:postgresql:\/\/127\.0\.0\.1:\d+\/\w+$/.test(url || "") ||
@@ -15,10 +16,32 @@ if (
 const jar = fileURLToPath(
   new URL("../backend/target/zhiyu.jar", import.meta.url),
 );
+// 只中断本测试进程的连接，避免停止 PostgreSQL 服务。
+const dbPort = Number(new URL(url.slice(5)).port);
+const sockets = new Set();
+let offline = false;
+const bridge = createServer((client) => {
+  if (offline) return client.destroy();
+  const db = connect(dbPort, "127.0.0.1");
+  sockets.add(client);
+  client.on("error", () => client.destroy());
+  db.on("error", () => db.destroy());
+  client.on("close", () => {
+    sockets.delete(client);
+    db.destroy();
+  });
+  db.on("close", () => client.destroy());
+  client.pipe(db).pipe(client);
+});
+bridge.listen(0, "127.0.0.1");
+await once(bridge, "listening");
 const port = 18824;
 const env = {
   ...process.env,
-  SPRING_DATASOURCE_URL: url,
+  SPRING_DATASOURCE_URL: url.replace(
+    ":" + dbPort + "/",
+    ":" + bridge.address().port + "/",
+  ),
   SPRING_DATASOURCE_USERNAME: process.env.TEST_DB_USER,
   SPRING_DATASOURCE_PASSWORD: process.env.TEST_DB_PASSWORD,
   SPRING_CONFIG_LOCATION: "classpath:/application.properties",
@@ -52,7 +75,8 @@ async function start() {
       "--zhiyu.ai.url=",
       "--zhiyu.ai.key=",
       "--zhiyu.ai.model=",
-      "--zhiyu.starter=false",
+      "--spring.profiles.active=test",
+      "--spring.datasource.hikari.connection-timeout=1800",
     ],
     { env, windowsHide: true, stdio: ["ignore", "inherit", "inherit"] },
   );
@@ -73,6 +97,8 @@ async function stop() {
 }
 try {
   let original = await start();
+  for (const k of ["docs", "tasks", "reviews", "history"])
+    assert.equal(original[k].length, 0, "需要独立空白测试库");
   const title = "Java 并发事务测试 " + randomUUID();
   const data = { title, cat: -1, body: "线程池测试 " + title, url: "" };
   const result = await Promise.all(
@@ -89,7 +115,18 @@ try {
   await request("/tasks", "POST", plan, 409);
   await request("/tasks/" + created.id + "/completion", "PUT", { done: true });
   await request(doc + "/bookmark", "PUT", { saved: true });
-  await request(doc + "/notes", "PUT", { notes: title });
+  const updates = await Promise.all(
+    [1, 2].map(() =>
+      request(doc + "/notes", "PUT", { notes: title, noteVersion: 0 }, null),
+    ),
+  );
+  assert.deepEqual(updates.map((r) => r.status).sort(), [200, 409]);
+  await request(
+    doc + "/notes",
+    "PUT",
+    { notes: "旧窗口不允许覆盖", noteVersion: 0 },
+    409,
+  );
   await request("/reviews/" + id, "POST", { text: "如何检验线程池？" });
   const ratings = await Promise.all(
     [true, false].map((remembered) =>
@@ -103,15 +140,27 @@ try {
   const after = await start();
   assert.equal(after.docs.length, original.docs.length + 1);
   const item = after.docs.find((d) => d.id === id);
-  assert(item.saved && item.notes === title);
+  assert(item.saved && item.notes === title && item.noteVersion === 1);
   assert(after.tasks.find((t) => t.id === created.id).completedOn);
   assert(after.reviews.find((r) => r.doc === id).lastReviewed);
   assert(after.history.find((q) => q.ref === id));
+  offline = true;
+  for (const socket of sockets) socket.destroy();
+  await wait(800);
+  const unavailable = await request("/workspace", "GET", undefined, 503);
+  assert.match(unavailable.data.message, /数据库暂时不可用/);
+  offline = false;
+  await wait(1500);
+  assert.deepEqual(await state(), after, "数据库恢复后数据不一致");
   await request(doc, "DELETE");
   const final = await state();
   for (const key of ["tasks", "docs", "reviews", "history"])
     assert.deepEqual(final[key], original[key]);
-  console.log("通过：并发去重、复习行锁、问答引用、进程重启持久化、级联删除");
+  console.log(
+    "通过：并发去重、笔记版本、复习行锁、问答引用、进程重启持久化、断连 503 与恢复、级联删除",
+  );
 } finally {
   await stop();
+  bridge.close();
+  for (const socket of sockets) socket.destroy();
 }

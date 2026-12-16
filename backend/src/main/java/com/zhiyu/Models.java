@@ -4,12 +4,11 @@ import java.time.LocalDate;
 import java.util.List;
 
 final class Models {
-    record Reading(int cat, int min, String title, String desc, String body, String tip) {}
     record Document(long id, int cat, int min, int score, String title, String desc, String body,
-                    String url, String tip, boolean saved, String notes) {}
+                    String url, String tip, boolean saved, String notes, long noteVersion) {}
     record Material(String title, String body, String url, Integer cat) {}
     record Mark(Boolean saved) {}
-    record Notes(String notes) {}
+    record Notes(String notes, Long noteVersion) {}
     record Task(long id, String title, Long doc, LocalDate date, int min, LocalDate completedOn) {}
     record Plan(String title, Long doc, LocalDate date, int min) {}
     record Completion(Boolean done) {}

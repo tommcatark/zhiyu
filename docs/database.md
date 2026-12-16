@@ -1,0 +1,44 @@
+# 知屿 2.1 数据库设计
+
+## 连接和版本
+
+本地默认使用 `jdbc:postgresql://localhost:5432/chirp`，所有项目表都在 `zhiyu` 架构下。数据库名可以调整，应用 SQL 显式指定架构名。用户需具备目标库连接权限及该架构内建表、维护表的权限。Flyway 禁用 clean，迁移脚本位于 [db/migration](../backend/src/main/resources/db/migration)。
+
+- V1 定义 6 张业务表、索引及外键。
+- V2 增加笔记版本、标题和问题的非空白检查、任务完成日期索引，仅在缺失时写入个人设置与主题。业务记录按实际操作创建。
+- `flyway_schema_history` 保存迁移结果。升级时追加迁移，保留已应用脚本的内容和校验值。
+
+## 表与关联
+
+| 表 | 主键及关键字段 | 约束与用途 |
+| --- | --- | --- |
+| profile | id、nickname | 单人工作区，id 固定为 1 |
+| topic | id、name | 编号 0 至 3 为四个可编辑主题，4 为其他资料 |
+| document | id、topic_id、title、title_key、url、body、saved、notes、note_version | topic_id 关联主题。标准化标题及非空链接各自唯一。每篇资料只有一份当前笔记 |
+| task | id、document_id、planned_on、minutes、completed_on | 可不关联资料。同一资料同一天至多一项计划。完成日期为空表示未完成 |
+| review | document_id、question、due_on、stage、last_reviewed | 一篇资料最多一张复习卡。评分时对该行加锁，阻止同一天重复推进 |
+| conversation | id、question、answer、source、document_id、asked_at | 未命中时资料引用可为空。页面展示最近 100 条，清空操作覆盖全部历史 |
+
+`document.topic_id`、`task.planned_on`、`task.completed_on`、`review.due_on` 和 `conversation.document_id` 均有索引。任务的组合唯一索引以 document_id 开头。删除资料会级联删除相关计划、复习卡、问答，笔记随资料一同删除。
+
+工作区快照在只读可重复读事务中获取。笔记写入同时匹配资料 ID 和 note_version，成功时版本加一。版本冲突返回 409。外部模型调用不占用数据库事务。业务日期按上海时区记录，前端按浏览器本地日期展示今日计划。
+
+## 旧版示例的可选归档
+
+新版启动不会自动清除既有数据。升级自 2.0 且工作区仍为全套原始示例时，可在项目根目录通过 `tools/ArchiveStarter.java` 归档。使用 JDK 17，设置 `TEST_JDBC_DRIVER` 指向 PostgreSQL JDBC 驱动 JAR。该工具以本地文件 `backend/zhiyu-local.properties` 指定的本机数据库为目标。
+
+```powershell
+java "-Dfile.encoding=UTF-8" -cp $env:TEST_JDBC_DRIVER tools/ArchiveStarter.java
+```
+
+默认执行校验和回滚。只有确认目标为原始样例工作区，才可在命令末尾追加 `--archive`。工具核对正文、标题、备注、收藏、关联任务、日期、复习及问答后，将原始记录保存在 `zhiyu.legacy_starter_archive`，校验归档与原始行一致后移出活动表。已有此表或校验未通过，操作将失败并回滚。全新安装无需运行此工具。
+
+可用以下只读查询查看存档数量。若要恢复，可在备份并检查主键、标题和日期冲突后，用 PostgreSQL 的 `jsonb_populate_recordset` 先还原资料，再还原任务。不可覆盖归档后新增的数据。
+
+```sql
+SELECT archived_at, jsonb_array_length(documents) AS docs,
+       jsonb_array_length(tasks) AS tasks
+FROM zhiyu.legacy_starter_archive;
+```
+
+工作区 JSON 便于阅读和导出，完整恢复仍需要 PostgreSQL 备份。
