@@ -1,17 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import {
-  X,
-  Bookmark,
-  ChevronDown,
-  Check,
-  Trash2,
-  Plus,
-  RotateCcw,
-  Link,
-  Lightbulb,
-} from "lucide-react";
+import { X, ChevronDown, Check, RotateCcw } from "lucide-react";
 import { useApp, IconButton, Tag, Empty, request } from "./common";
-import { Meta, Tasks } from "./Dashboard";
+import { Tasks } from "./Dashboard";
+import { Reader } from "./Reader";
 
 function SearchBox() {
   const { db, topics, show } = useApp(),
@@ -189,7 +180,15 @@ function Add({ doc }) {
   );
 }
 function TaskForm({ task: t, doc: d }) {
-  const { mutate, close, show, today, toggle, notify } = useApp();
+  const { mutate, close, show, today, toggle, notify, topics, filter } =
+    useApp();
+  const [title, setTitle] = useState(t?.title ?? d?.title ?? "");
+  // 已保存或手动填写的时长始终优先，只有新任务的默认值随标题变化。
+  const [minutes, setMinutes] = useState(t?.min);
+  const algorithmPractice =
+    topics[d?.cat ?? filter] === "算法刷题" ||
+    /算法刷题|算法题|刷算法|力扣|leetcode/i.test(title.replace(/\s+/g, ""));
+  const defaultMinutes = algorithmPractice ? 60 : (d?.min ?? 20);
   return (
     <EntryForm
       label={t ? "保存" : "加入计划"}
@@ -222,7 +221,8 @@ function TaskForm({ task: t, doc: d }) {
           name="title"
           required
           maxLength={90}
-          defaultValue={t?.title ?? d?.title ?? ""}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
         />
       </label>
       <div className="row">
@@ -243,7 +243,8 @@ function TaskForm({ task: t, doc: d }) {
             min={1}
             max={720}
             required
-            defaultValue={t?.min || d?.min || 20}
+            value={minutes ?? defaultMinutes}
+            onChange={(event) => setMinutes(event.target.value)}
           />
         </label>
       </div>
@@ -254,157 +255,6 @@ function TaskForm({ task: t, doc: d }) {
         </button>
       )}
     </EntryForm>
-  );
-}
-function Reader({ doc: d, task: t }) {
-  const { mutate, show, star, toggle, daily, db, go } = useApp();
-  const target = t || daily.find((x) => x.doc === d.id);
-  const [state, setState] = useState("笔记自动保存到数据库");
-  const version = useRef(0);
-  const revision = useRef(d.noteVersion);
-  const dirty = useRef(false);
-  const pending = useRef(null);
-  const timer = useRef();
-  function flush() {
-    clearTimeout(timer.current);
-    timer.current = null;
-    if (pending.current === null) return;
-    const text = pending.current;
-    pending.current = null;
-    const current = version.current;
-    mutate(
-      "/documents/" + d.id + "/notes",
-      "PUT",
-      () => ({ notes: text, noteVersion: revision.current }),
-      (saved) => {
-        revision.current = saved.noteVersion;
-      },
-    ).then((ok) => {
-      if (version.current === current) {
-        dirty.current = !ok;
-        if (!ok) pending.current = text;
-        setState(ok ? "已保存到数据库" : "保存失败，请保留草稿并按提示重试");
-      }
-    });
-  }
-  useEffect(() => {
-    const warn = (event) => {
-      if (dirty.current) {
-        event.preventDefault();
-        event.returnValue = true;
-      }
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      if (timer.current) flush();
-    };
-  }, []);
-  function note(text) {
-    ++version.current;
-    dirty.current = true;
-    setState("正在保存…");
-    pending.current = text;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(flush, 350);
-  }
-  return (
-    <>
-      <Meta doc={d} />
-      <div className="row pad">
-        <button
-          className="plain"
-          onClick={() => show("editDoc", { doc: d.id })}
-        >
-          编辑资料
-        </button>
-        {db.reviews.some((r) => r.doc === d.id) ? (
-          <button className="plain" onClick={() => go(5)}>
-            前往复习中心
-          </button>
-        ) : (
-          <button
-            className="plain"
-            onClick={() => show("review", { doc: d.id })}
-          >
-            制作复习卡
-          </button>
-        )}
-      </div>
-      <h3>学习要点</h3>
-      <p>{d.body || d.desc}</p>
-      {d.url && (
-        <p>
-          <a href={d.url} target="_blank" rel="noreferrer">
-            <Link /> 打开原文
-          </a>
-        </p>
-      )}
-      <div className="note">
-        <b>
-          <Lightbulb />
-          学习建议
-        </b>
-        <p>{d.tip}</p>
-      </div>
-      <label>
-        学习笔记
-        <textarea
-          id="notes"
-          maxLength={8000}
-          defaultValue={d.notes}
-          onChange={(e) => note(e.target.value)}
-          onBlur={flush}
-          placeholder="写下收获或疑问，自动保存…"
-        />
-      </label>
-      <div className="hint" role="status">
-        {state}
-        {state.startsWith("保存失败") && (
-          <button className="plain" onClick={flush}>
-            重试保存
-          </button>
-        )}
-      </div>
-      <div className="actions">
-        <IconButton
-          label="删除资料"
-          icon={Trash2}
-          className="danger"
-          onClick={() => show("delDoc", { doc: d.id })}
-        />
-        <button
-          className={"outline " + (d.saved ? "saved" : "")}
-          onClick={() => star(d)}
-        >
-          <Bookmark />
-          {d.saved ? "已收藏" : "收藏"}
-        </button>
-        {target ? (
-          <button className="primary" onClick={() => toggle(target)}>
-            {target.completedOn ? (
-              <>
-                <RotateCcw />
-                撤销完成
-              </>
-            ) : (
-              <>
-                <Check />
-                完成学习
-              </>
-            )}
-          </button>
-        ) : (
-          <button
-            className="primary"
-            onClick={() => show("task", { doc: d.id })}
-          >
-            <Plus />
-            加入计划
-          </button>
-        )}
-      </div>
-    </>
   );
 }
 function Profile({ topicsOnly }) {
@@ -476,10 +326,12 @@ export function Dialogs() {
     t = db.tasks.find((v) => v.id === modal.task);
   useEffect(() => {
     const node = ref.current;
+    if (!node) return;
     node.showModal();
     node.querySelector("input")?.focus();
     return () => node.close();
   }, []);
+  if (x === "read" && d) return <Reader doc={d} task={t} />;
   const pending = daily.filter((t) => !t.completedOn);
   const title = {
     topics: "管理学习主题",
@@ -510,7 +362,6 @@ export function Dialogs() {
           <h2 id="modalTitle">{title}</h2>
           <IconButton icon={X} label="关闭" onClick={close} />
         </div>
-        {x === "read" && d && <Reader doc={d} task={t} />}
         {x === "search" && <SearchBox />}
         {(x === "add" || x === "editDoc") && <Add doc={d} />}
         {x === "review" && (

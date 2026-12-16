@@ -61,7 +61,11 @@ const { chromium } = require("playwright"),
     : {};
   const downloadsPath = require("node:path").resolve("test-results");
   require("node:fs").mkdirSync(downloadsPath, { recursive: true });
-  const br = await chromium.launch({ ...options, downloadsPath, headless: true });
+  const br = await chromium.launch({
+    ...options,
+    downloadsPath,
+    headless: true,
+  });
   const p = await br.newPage();
   const failures = [];
   p.on("pageerror", (e) => {
@@ -126,13 +130,88 @@ const { chromium } = require("playwright"),
     await btn("全部");
     await btn("添加资料");
     await p.fill("[name=title]", title);
-    await p.fill("[name=body]", "线程池优化，注意任务积压和拒绝策略。");
+    const sample = [
+      "1. 线程池参数",
+      "线程池优化，注意任务积压和拒绝策略。",
+      ...Array.from(
+        { length: 9 },
+        (_, i) =>
+          i +
+          2 +
+          ". 排查步骤 " +
+          (i + 2) +
+          "\n" +
+          "记录现象，核对日志和线程状态。".repeat(24),
+      ),
+      "## 总结",
+      "\x60\x60\x60java\n# 示例代码不生成目录\n" +
+        "x".repeat(300) +
+        "\n\x60\x60\x60",
+    ].join("\n\n");
+    await p.fill("[name=body]", sample);
     await save();
-    await p.waitForSelector("#notes");
+    await p.waitForSelector(".read-prose");
+    assert.equal(await p.locator(".read-outline button").count(), 11);
+    const position = () =>
+      p
+        .locator(".read-prose h2")
+        .nth(4)
+        .evaluate(
+          (el) =>
+            el.getBoundingClientRect().top -
+            document.querySelector(".read-scroll").getBoundingClientRect().top,
+        );
+    for (const width of [320, 390, 758, 1024, 1440]) {
+      await p.setViewportSize({ width, height: 850 });
+      await p.waitForFunction(
+        (w) => Boolean(document.querySelector(".read-toc")) === w >= 1060,
+        width,
+      );
+      if (width < 1060) await btn("目录");
+      await p.locator(".read-outline button").nth(4).click();
+      assert(Math.abs((await position()) - 20) < 4);
+      await btn("阅读排版");
+      await btn("增大字号");
+      await btn("宽松");
+      await btn("夜间");
+      await btn("阅读排版");
+      await btn("专注阅读");
+      assert(Math.abs((await position()) - 20) < 10);
+      assert(
+        await p
+          .locator(".read-scroll")
+          .evaluate((el) => el.scrollWidth === el.clientWidth),
+      );
+      await btn("退出专注");
+      await btn("返回");
+      await btn(title);
+      await p.waitForSelector(".read-prose");
+      assert(Math.abs((await position()) - 20) < 10);
+      assert.equal(
+        await p.locator(".reader").getAttribute("data-theme"),
+        "night",
+      );
+      await btn("阅读排版");
+      await btn("明亮");
+      await btn("适中");
+      await btn("减小字号");
+      await btn("阅读排版");
+      if (width < 1060) await btn("目录");
+      await btn("回到顶部");
+      assert.equal(
+        await p.locator(".read-scroll").evaluate((el) => el.scrollTop),
+        0,
+      );
+    }
+    console.log(
+      "PASS: long-form navigation, focus, typography, local resume on five widths",
+    );
     const stale = await br.newPage();
     await stale.goto(base);
     await stale.getByRole("button", { name: title, exact: true }).click();
+    await stale.getByRole("button", { name: "学习笔记", exact: true }).click();
     await stale.waitForSelector("#notes");
+    await btn("学习笔记");
     await p.fill("#notes", "测试海浪 ABCDEF");
     await p.getByText("已保存到数据库", { exact: true }).waitFor();
     await stale.fill("#notes", "旧窗口草稿");
@@ -140,14 +219,15 @@ const { chromium } = require("playwright"),
     assert.equal(await stale.inputValue("#notes"), "旧窗口草稿");
     assert.equal((await state()).docs[0].notes, "测试海浪 ABCDEF");
     await stale.close();
+    await p.locator(".read-notes .iconBtn").click();
     await btn("编辑资料");
     await p.fill("[name=title]", title + " 修改");
     await save();
-    await p.waitForSelector("#notes");
+    await p.waitForSelector(".read-prose");
     await btn("编辑资料");
     await p.fill("[name=title]", title);
     await save();
-    await p.waitForSelector("#notes");
+    await p.waitForSelector(".read-prose");
     await p.locator("dialog .outline").click();
     await p.locator("dialog .saved").waitFor();
     await save();
@@ -204,10 +284,26 @@ const { chromium } = require("playwright"),
     await waitClose();
     await btn("学习计划");
     await btn("添加任务");
+    const minutes = () => p.inputValue('input[name="min"]');
+    assert.equal(await minutes(), "20");
+    await p.fill("[name=title]", "每日算法刷题");
+    assert.equal(await minutes(), "60");
+    await p.fill("[name=title]", "复习笔记");
+    assert.equal(await minutes(), "20");
+    await p.fill("[name=title]", "LeetCode 两数之和");
+    assert.equal(await minutes(), "60");
+    await p.fill("[name=min]", "45");
+    await p.fill("[name=title]", "算法刷题");
+    assert.equal(await minutes(), "45");
+    await save();
+    await waitClose();
+    await p.locator(".taskText").filter({ hasText: "算法刷题" }).click();
+    assert.equal(await minutes(), "45");
     await p.fill("[name=title]", "新任务");
     await save();
     await waitClose();
     await btn("新任务");
+    assert.equal(await minutes(), "45");
     await p.fill("[name=title]", "已修改的任务");
     await save();
     await waitClose();
@@ -215,11 +311,43 @@ const { chromium } = require("playwright"),
     await btn("删除任务");
     await save();
     await waitClose();
+    await btn("学习概览");
+    await p
+      .locator(".filters")
+      .getByRole("button", { name: "算法刷题" })
+      .click();
+    await btn("添加任务");
+    assert.equal(await minutes(), "60");
+    await btn("取消");
+    await waitClose();
+    await btn("添加资料");
+    await p.fill("[name=title]", "滑动窗口限时练习");
+    await p.selectOption("select[name=cat]", { label: "算法刷题" });
+    await save();
+    await btn("加入计划");
+    assert.equal(await minutes(), "60");
+    await save();
+    await waitClose();
+    const scheduled = await state();
+    const practice = scheduled.docs.find(
+      (doc) => doc.title === "滑动窗口限时练习",
+    );
+    assert.equal(
+      scheduled.tasks.find((task) => task.doc === practice.id).min,
+      60,
+    );
+    await btn("滑动窗口限时练习");
+    await btn("删除资料");
+    await save();
+    await waitClose();
+    console.log(
+      "PASS: algorithm default 60, manual override and edit preserved",
+    );
     await btn("我的收藏");
     await btn(title);
     await btn("制作复习卡");
     await save();
-    await p.waitForSelector("#notes");
+    await p.waitForSelector(".read-prose");
     await btn("前往复习中心");
     await btn("查看参考答案");
     await btn("已掌握");
@@ -259,7 +387,7 @@ const { chromium } = require("playwright"),
     });
     await p.getByText(/已提取/).waitFor();
     await save();
-    await p.waitForSelector("#notes");
+    await p.waitForSelector(".read-prose");
     const imported = (await state()).docs;
     assert.equal(imported[0].body, "知识库检索");
     await btn("删除资料");

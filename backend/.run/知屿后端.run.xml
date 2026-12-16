@@ -2,7 +2,7 @@
   <configuration default="false" name="知屿后端" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
     <module name="zhiyu" />
     <option name="SPRING_BOOT_MAIN_CLASS" value="com.zhiyu.ZhiyuApplication" />
-    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="WORKING_DIRECTORY" value="file://$PROJECT_DIR$" />
     <method v="2">
       <option name="Make" enabled="true" />
     </method>
