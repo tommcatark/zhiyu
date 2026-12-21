@@ -1,0 +1,176 @@
+.topicIntro {
+  margin: 10px 0 16px;
+}
+.topicRows,
+.topicStats {
+  overflow: auto;
+  max-height: min(42vh, 370px);
+  scrollbar-width: thin;
+}
+.topicRow,
+.topicStats button,
+.topicPreview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.topicRow,
+.topicStats button {
+  width: 100%;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.topicStats button {
+  gap: 9px;
+  font-size: 13px;
+}
+.topicStats strong {
+  font-weight: 550;
+  min-width: 56px;
+  text-align: right;
+}
+.topicRow b,
+.topicStats span,
+.category span,
+.tag span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.topicRow b,
+.topicStats span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 550;
+}
+.topicRow small,
+.topicStats small {
+  color: var(--quiet);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.topicTile,
+.topicPreview {
+  background: color-mix(in srgb, var(--hue) 10%, white);
+  border-radius: 12px;
+}
+.topicTile {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.topicPreview {
+  justify-content: center;
+  padding: 22px 16px;
+  margin: 18px 0;
+  border: 1px solid color-mix(in srgb, var(--hue) 25%, white);
+}
+.topicPreview b {
+  font-size: 17px;
+}
+.topicPreview svg {
+  width: 24px;
+  height: 24px;
+}
+.topicForm fieldset {
+  padding: 0;
+  border: 0;
+  margin: 20px 0 0;
+  min-width: 0;
+}
+.topicForm legend {
+  font-weight: 550;
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+.iconChoices,
+.colorChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.iconChoices {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.iconChoices button {
+  height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: #636b86;
+}
+.iconChoices button:is(:hover, [aria-pressed="true"]) {
+  color: var(--violet);
+  background: #f2efff;
+  border-color: var(--violet);
+}
+.colorChoices button,
+.colorChoices input {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: white;
+  padding: 0;
+  cursor: pointer;
+}
+.colorChoices input {
+  border-radius: 6px;
+  overflow: hidden;
+}
+.colorChoices button[aria-pressed="true"] {
+  outline: 2px solid #d2ceef;
+  outline-offset: 2px;
+}
+.primary.deleteTopic {
+  background: #c73950;
+}
+.nav.category .lucide {
+  width: 17px;
+  height: 17px;
+}
+.tag .lucide {
+  width: 13px;
+  height: 13px;
+}
+.meta .tag,
+.read-info .tag {
+  max-width: 100%;
+}
+.filters button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+}
+.feed > .filters {
+  max-height: 132px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#results .tag {
+  max-width: 44%;
+}
+@media (max-width: 480px) {
+  .topicRow {
+    gap: 6px;
+  }
+  .topicRow .iconBtn {
+    width: 30px;
+  }
+  .topicTile {
+    width: 31px;
+    height: 31px;
+  }
+  .iconChoices {
+    gap: 5px;
+  }
+  .topicIntro .primary {
+    padding-inline: 10px;
+  }
+  .topicIntro {
+    gap: 5px;
+  }
+}

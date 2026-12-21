@@ -47,6 +47,17 @@ class WorkspaceController {
     @DeleteMapping("/tasks/{id}")
     void remove(@PathVariable long id) { service.deleteTask(id); }
 
+    @PostMapping("/topics")
+    Topic addTopic(@RequestBody TopicInput input) { return service.saveTopic(null, input); }
+
+    @PutMapping("/topics/{id}")
+    Topic editTopic(@PathVariable int id, @RequestBody TopicInput input) {
+        return service.saveTopic(id, input);
+    }
+
+    @DeleteMapping("/topics/{id}")
+    void deleteTopic(@PathVariable int id) { service.deleteTopic(id); }
+
     @PutMapping("/profile")
     void settings(@RequestBody Profile input) { service.settings(input); }
 

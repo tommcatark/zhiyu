@@ -42,14 +42,44 @@ class WorkspaceRepository {
         if (affected == 0) throw new NoSuchElementException();
     }
 
-    Profile profile() {
-        return new Profile(db.queryForObject("select nickname from zhiyu.profile where id=1",String.class),
-                db.queryForList("select name from zhiyu.topic where id<4 order by id",String.class));
+    List<Topic> topics() {
+        return db.query("select id,name,color,icon from zhiyu.topic order by id",
+                (r,i) -> new Topic(r.getInt(1),r.getString(2),r.getString(3),r.getString(4)));
     }
 
-    void profile(Profile p) {
-        db.update("update zhiyu.profile set nickname=? where id=1",p.name());
-        for(int i=0;i<4;i++) db.update("update zhiyu.topic set name=? where id=?",p.topics().get(i),i);
+    // Serialize topic changes, including name uniqueness checks and document reassignment.
+    List<Topic> lockTopics() {
+        db.queryForObject("select id from zhiyu.profile where id=1 for update", Integer.class);
+        return topics();
+    }
+
+    Profile profile(List<Topic> topics) {
+        return new Profile(db.queryForObject("select nickname from zhiyu.profile where id=1",String.class),
+                topics.stream().filter(t -> t.id()!=4).map(Topic::name).toList());
+    }
+
+    void nickname(String name) {
+        db.update("update zhiyu.profile set nickname=? where id=1",name);
+    }
+
+    void renameTopic(int id, String name) {
+        requireRow(db.update("update zhiyu.topic set name=? where id=?",name,id));
+    }
+
+    Topic saveTopic(Integer id, String name, String color, String icon) {
+        if (id == null) {
+            id = db.queryForObject("select nextval('zhiyu.topic_seq')",Integer.class);
+            db.update("insert into zhiyu.topic(id,name,color,icon) values (?,?,?,?)",id,name,color,icon);
+        } else {
+            requireRow(db.update("update zhiyu.topic set name=?,color=?,icon=? where id=?",name,color,icon,id));
+        }
+        return new Topic(id,name,color,icon);
+    }
+
+    void deleteTopic(int id) {
+        db.update("update zhiyu.document set topic_id=4, score=35, advice=? where topic_id=?",
+                "原主题已删除，可在编辑资料中重新选择学习主题。",id);
+        requireRow(db.update("delete from zhiyu.topic where id=?",id));
     }
 
     List<Document> documents() {

@@ -7,7 +7,8 @@
 ## 可以做什么
 
 - 收藏链接、粘贴正文，或从文字版 PDF、UTF-8 Markdown、TXT 中提取正文，检查后再保存。单个文件不超过 8 MB，PDF 最多 150 页，正文最多 35000 字符。不抓取网页、不保存上传的原始文件、不做图片 OCR。
-- 自动归类，按关键词、收藏和任务完成情况推荐资料。主题名称可改。Ctrl+K 可搜索标题、正文、笔记和主题。
+- 自动归类，按关键词、收藏和任务完成情况推荐资料。侧栏的「管理主题」可新增、改名、配色、选图标或删除主题。删除时，资料转入「其他资料」。在学习概览和计划页查看每个主题的资料数及关联任务累计完成时长。
+- 新增和编辑资料时，点击「放大编辑」可切换编辑与排版预览。Esc 收起编辑器并保留草稿，回到表单点击保存后写入数据库。阅读器自动处理长段落、章节、列表、引用、Markdown 表格与代码块，支持复制代码。原始正文可在编辑资料中查看。Ctrl+K 可搜索标题、正文、笔记和主题。
 - 添加、编辑、删除学习计划。相同资料同一天只安排一次，支持完成与撤销。学习足迹按实际完成日期统计。
 - 阅读时写笔记、制作复习卡。先尝试回答，再查看笔记或原文。掌握后延长间隔，忘记后回到次日复习。
 - 在知识库提问并打开命中来源。问答历史保存在数据库，可查看最近 100 条或清空全部。设置中可以导出当前工作区 JSON，包含最近 100 条问答。
@@ -38,7 +39,7 @@ GRANT USAGE, CREATE ON SCHEMA zhiyu TO zhiyu_app;
 
 1. 复制 `backend/zhiyu-local.properties.example` 为同目录的 `zhiyu-local.properties`。若已有此文件，请保留原配置。
 2. 填写 `spring.datasource.username`、`spring.datasource.password`，核对 JDBC 地址 `jdbc:postgresql://localhost:5432/chirp`。可使用其他专用数据库。连接参数单独填写，不要将密码放进地址。
-3. 启动后 Flyway 只在 `zhiyu` 架构中管理项目表。已有 V1 会升级至 V2，首次启动不会插入任何示例资料或任务。
+3. 启动后 Flyway 只在 `zhiyu` 架构中管理项目表。已有 V1 或 V2 会升级至 V3，首次启动不会插入任何示例资料或任务。
 
 | 环境 | 如何选择 | 数据库配置 |
 | --- | --- | --- |
@@ -71,7 +72,7 @@ java -jar backend/target/zhiyu.jar
 
 1. 用 IDEA 打开 backend/pom.xml，选择作为 Maven 项目加载，项目 SDK 选择 17。
 2. 重新加载 Maven 项目，选择「知屿后端」运行配置，或直接运行 com.zhiyu.ZhiyuApplication。工作目录为 backend。JDBC 连接信息只放本机配置里。
-3. 前端在 frontend 下运行 npm ci、npm run dev，打开 http://127.0.0.1:5173/ 。Vite 将 /api 请求代理至 8820。若已生成 frontend/dist，Maven 打包时会把它放入 JAR 的静态资源目录。
+3. 前端在 frontend 下运行 npm ci、npm run dev，打开 http://127.0.0.1:5174/ 。若端口已被占用，Vite 会报错并停止启动。Vite 将 /api 请求代理至 8820。若已生成 frontend/dist，Maven 打包时会把它放入 JAR 的静态资源目录。
 
 ## 可选模型
 
@@ -100,7 +101,8 @@ java -jar backend/target/zhiyu.jar
 | POST /api/tasks | 创建学习任务 |
 | PUT、DELETE /api/tasks/{id} | 修改或删除任务 |
 | PUT /api/tasks/{id}/completion | 完成或撤销任务 |
-| PUT /api/profile | 更新昵称和学习主题 |
+| PUT /api/profile | 更新昵称 |
+| POST /api/topics、PUT 和 DELETE /api/topics/{id} | 新增、编辑和删除主题 |
 | POST /api/ask | 提问并保存问答 |
 | DELETE /api/history | 清空所有问答 |
 | POST、PUT、DELETE /api/reviews/{文档编号} | 创建复习卡、评分或移出复习 |

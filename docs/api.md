@@ -1,12 +1,12 @@
 # 知屿 2.1 HTTP 接口
 
-服务默认位于 `http://127.0.0.1:8820`。以下路径都以 `/api` 开头。开发服务器 5173 将该前缀代理到 8820。生产构建由 Spring Boot 同源提供静态页面。应用仅限本机单人使用，没有用户登录与租户隔离。
+服务默认位于 `http://127.0.0.1:8820`。以下路径都以 `/api` 开头。开发服务器 5174 将该前缀代理到 8820。生产构建由 Spring Boot 同源提供静态页面。应用仅限本机单人使用，没有用户登录与租户隔离。
 
 除文件解析外，请求体为 UTF-8 JSON。成功返回 HTTP 200，读取或保存时返回下表指定的 JSON，其他成功操作可返回空响应。日期使用 `YYYY-MM-DD`。客户端读取工作区后使用真实记录的 id，不能假定编号连续。
 
 | 方法和路径 | 输入 | 结果 |
 | --- | --- | --- |
-| GET /workspace | 无 | profile、docs、tasks、reviews、history、aiEnabled |
+| GET /workspace | 无 | profile、topics、docs、tasks、reviews、history、aiEnabled |
 | POST /import | multipart/form-data，字段 file | title、body。仅预览，确认后再提交资料 |
 | POST /documents | title、body、url、cat | 新建的资料，含 id 和 noteVersion |
 | PUT /documents/{id} | 同上 | 更新后的资料，保留收藏和笔记 |
@@ -17,7 +17,11 @@
 | PUT /tasks/{id} | 同上 | 更新后的计划 |
 | PUT /tasks/{id}/completion | done 布尔值 | 完成或撤销 |
 | DELETE /tasks/{id} | 无 | 移除计划 |
-| PUT /profile | name、topics | 昵称最多 8 字，四个主题各最多 9 字，不能重复 |
+| PUT /profile | name | 昵称最多 8 字。兼容同数量的旧版 topics 名称数组 |
+| POST /topics、PUT /topics/{id} | name、color、icon | 新增或更新，返回含 id 的主题。名称 1 至 24 字符，忽略大小写去重。颜色为 #RRGGBB |
+| DELETE /topics/{id} | 无 | 资料转至「其他资料」，保留笔记和关联记录 |
+
+工作区的 topics 按 id 排列，含系统主题 4。profile.topics 是不含系统主题的名称列表，不能用作编号。icon 可选 folder、book、brain、coffee、code、layers、globe、music、pen、flask、chart、star。
 | POST /reviews/{id} | text | 为资料创建复习卡，路径参数是资料 ID |
 | PUT /reviews/{id} | remembered 布尔值 | 评分并排期，未到期返回 409 |
 | DELETE /reviews/{id} | 无 | 仅移出复习 |
@@ -26,7 +30,7 @@
 
 ## 保存资料和笔记
 
-资料标题最多 80 个字符，正文最多 35000 个字符，链接可留空。cat 为 -1 时自动分类，0 至 4 指定主题。向 `POST /api/documents` 发送以下内容。
+资料标题最多 80 个字符，正文最多 35000 个字符，链接可留空。cat 为 -1 时自动分类，其他值使用 topics 返回的有效 id 指定主题。向 `POST /api/documents` 发送以下内容。
 
 ```json
 {"title":"线程池调优","body":"先观察队列长度和拒绝次数。","url":"","cat":-1}

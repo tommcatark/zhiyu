@@ -26,8 +26,9 @@ class WorkspaceService {
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Workspace snapshot() {
-        return new Workspace(store.profile(),store.documents(),store.tasks(),knowledge.enabled(),
-                store.reviews(),store.history());
+        var topics=store.topics();
+        return new Workspace(store.profile(topics),store.documents(),store.tasks(),knowledge.enabled(),
+                store.reviews(),store.history(),topics);
     }
 
     private String required(String s,int max) {
@@ -43,7 +44,7 @@ class WorkspaceService {
 
     public Document save(Long id,Material input) {
         String title=required(input.title(),80);
-        String body=Objects.toString(input.body(),"").strip();
+        String body=Objects.toString(input.body(),"");
         String url=Objects.toString(input.url(),"").strip();
         if(body.length()>35000 || body.indexOf(0)>=0 || url.length()>1500)
             throw new IllegalArgumentException("内容过长或含有无效字符");
@@ -56,9 +57,10 @@ class WorkspaceService {
             } catch(IllegalArgumentException e) {throw new IllegalArgumentException("请填写有效的 HTTP 或 HTTPS 链接");}
         }
         int cat=input.cat()==null?-1:input.cat();
-        if(cat< -1 || cat>4) throw new IllegalArgumentException("无效主题");
+        var topics=store.topics();
+        if(cat!=-1 && topics.stream().noneMatch(t -> t.id()==cat)) throw new IllegalArgumentException("无效主题");
         var material=new Material(title,body,url,cat);
-        var result=knowledge.classify(material,store.profile().topics());
+        var result=knowledge.classify(material,topics);
         try {return store.write(id,result);}
         catch(DuplicateKeyException e){throw new IllegalStateException("已收录相同标题或链接");}
     }
@@ -83,14 +85,47 @@ class WorkspaceService {
     public void complete(long id,Boolean done){store.complete(id,selected(done),LocalDate.now(clock));}
     public void deleteTask(long id){store.removeTask(id);}
 
+    private static final Set<String> ICONS=Set.of("folder","book","brain","coffee","code","layers",
+            "globe","music","pen","flask","chart","star");
+
+    private String topicName(String value) {
+        String name=required(value,24);
+        if (name.equals("其他资料") || name.equals("全部"))
+            throw new IllegalArgumentException("请使用其他主题名称");
+        return name;
+    }
+
+    public Topic saveTopic(Integer id,TopicInput input) {
+        if (Objects.equals(id,4)) throw new IllegalArgumentException("其他资料为系统保留主题");
+        String name=topicName(input.name());
+        String color=required(input.color(),7);
+        String icon=required(input.icon(),20);
+        if (!color.matches("#[0-9a-fA-F]{6}") || !ICONS.contains(icon))
+            throw new IllegalArgumentException("请选择有效的颜色和图标");
+        var current=store.lockTopics();
+        if (current.stream().anyMatch(t -> !Objects.equals(id,t.id()) && t.name().equalsIgnoreCase(name)))
+            throw new IllegalArgumentException("已有同名主题");
+        return store.saveTopic(id,name,color,icon);
+    }
+
+    public void deleteTopic(int id) {
+        if (id==4) throw new IllegalArgumentException("其他资料为系统保留主题");
+        store.lockTopics();
+        store.deleteTopic(id);
+    }
+
     public void settings(Profile input) {
         String name=required(input.name(),8);
-        if(input.topics()==null || input.topics().size()!=4)
-            throw new IllegalArgumentException("请填写四个学习主题");
-        var topics=input.topics().stream().map(t->required(t,9)).toList();
-        if(topics.stream().map(t -> t.toLowerCase(Locale.ROOT)).distinct().count()!=4 || topics.contains("其他资料"))
-            throw new IllegalArgumentException("主题不能重名或使用保留名称");
-        store.profile(new Profile(name,topics));
+        // Support existing profile clients. New clients edit individual topics by stable ID.
+        if (input.topics()!=null) {
+            var old=store.lockTopics().stream().filter(t -> t.id()!=4).toList();
+            var names=input.topics().stream().map(this::topicName).toList();
+            if (old.size()!=names.size()) throw new IllegalStateException("主题已变化，请刷新后重试");
+            if (names.stream().map(t -> t.toLowerCase(Locale.ROOT)).distinct().count()!=names.size())
+                throw new IllegalArgumentException("主题不能重名");
+            for(int i=0;i<names.size();i++) store.renameTopic(old.get(i).id(),names.get(i));
+        }
+        store.nickname(name);
     }
 
     // 请求外部模型时不占用数据库连接。

@@ -3,3 +3,4 @@ spring.datasource.url=jdbc:postgresql://localhost:5432/chirp
 spring.datasource.username=zhiyu
 spring.datasource.password=
 zhiyu.starter=true
+vc

@@ -21,6 +21,7 @@ import {
   dateKey,
   glyph,
   pages,
+  TopicIcon,
 } from "./common";
 
 export function Meta({ doc: d }) {
@@ -60,7 +61,7 @@ function Article({ doc: d }) {
   );
 }
 export function Feed() {
-  const { page, filter, setFilter, topics, db, show, go } = useApp();
+  const { page, filter, setFilter, topicList, db, show, go } = useApp();
   const [sort, setSort] = useState(false),
     [offset, setOffset] = useState(0);
   let list = db.docs.filter(
@@ -102,15 +103,15 @@ export function Feed() {
         )}
       </div>
       <div className="filters">
-        {["全部", ...topics].map((name, i) =>
-          i === 5 &&
+        {[{ id: -1, name: "全部" }, ...topicList].map(({ id, name }) =>
+          id === 4 &&
           !db.docs.some((d) => d.cat === 4) &&
           filter !== 4 ? null : (
             <button
-              key={i}
-              className={filter === i - 1 ? "on" : ""}
+              key={id}
+              className={filter === id ? "on" : ""}
               onClick={() => {
-                setFilter(i - 1);
+                setFilter(id);
                 setOffset(0);
               }}
             >
@@ -353,8 +354,48 @@ export function Planner() {
           </section>
         ))}
       </div>
-      <Heat />
+      <div className="stack">
+        <Heat />
+        <TopicStats />
+      </div>
     </div>
+  );
+}
+function TopicStats() {
+  const { db, topicList, go } = useApp();
+  const byDoc = new Map(db.docs.map((doc) => [doc.id, doc.cat]));
+  const stats = new Map(
+    topicList.map((t) => [t.id, { ...t, count: 0, minutes: 0 }]),
+  );
+  for (const doc of db.docs) stats.get(doc.cat).count++;
+  for (const t of db.tasks) {
+    const row = stats.get(byDoc.get(t.doc));
+    if (t.completedOn && row) row.minutes += t.min;
+  }
+  const rows = Array.from(stats.values())
+    .filter((t) => t.count)
+    .sort((a, b) => b.minutes - a.minutes || b.count - a.count);
+  if (!rows.length) return null;
+  return (
+    <section className="panel">
+      <div className="head">
+        <h2>
+          <Activity />
+          主题统计
+        </h2>
+        <span className="muted">累计已完成</span>
+      </div>
+      <div className="topicStats">
+        {rows.map((t) => (
+          <button key={t.id} onClick={() => go(1, t.id)}>
+            <TopicIcon topic={t} />
+            <span title={t.name}>{t.name}</span>
+            <small>{t.count} 篇</small>
+            <strong>{t.minutes} 分钟</strong>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 function Overview() {
@@ -386,7 +427,10 @@ export function Dashboard() {
           <Overview />
           <Plan />
           <ReviewHint />
-          <Heat />
+          <div className="stack">
+            <Heat />
+            <TopicStats />
+          </div>
         </div>
       </div>
     </>

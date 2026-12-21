@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  memo,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUp,
@@ -32,6 +25,7 @@ import {
 import { useApp, Tag, IconButton } from "./common";
 import { parseReading, positionKey } from "./reading.mjs";
 import "./reader.css";
+import { inline, TextBlocks } from "./ReadingBlocks";
 
 function readLocal(key) {
   try {
@@ -62,43 +56,6 @@ function preferences() {
       : "light",
   };
 }
-
-function inline(text) {
-  return text.split(/(\*\*[^*]+\*\*|\x60[^\x60]+\x60)/g).map((part, i) => {
-    if (i % 2 === 0) return part;
-    return part.startsWith("**") ? (
-      <strong key={i}>{part.slice(2, -2)}</strong>
-    ) : (
-      <code key={i}>{part.slice(1, -1)}</code>
-    );
-  });
-}
-
-const TextBlocks = memo(function TextBlocks({ blocks }) {
-  return blocks.map((b, i) => {
-    if (b.kind === "heading") {
-      const Heading = b.level > 2 ? "h3" : "h2";
-      return <Heading key={i}>{inline(b.text)}</Heading>;
-    }
-    if (b.kind === "code")
-      return (
-        <pre key={i}>
-          <code>{b.lines.join("\n")}</code>
-        </pre>
-      );
-    if (b.kind === "list")
-      return (
-        <ul key={i}>
-          {b.items.map((text, j) => (
-            <li key={j}>{inline(text)}</li>
-          ))}
-        </ul>
-      );
-    if (b.kind === "quote")
-      return <blockquote key={i}>{inline(b.text)}</blockquote>;
-    return <p key={i}>{inline(b.text)}</p>;
-  });
-});
 
 // 记录当前段落及段内比例，换字号、收起侧栏后也能停在原文附近。
 function useReadingPosition(key, outline, layout) {

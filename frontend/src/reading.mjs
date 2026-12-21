@@ -1,52 +1,123 @@
-// 保留原始资料，仅给阅读视图分段。代码块内部不识别小标题。
+// 只生成展示用的结构，正文和代码均不写回数据库。
 const heading =
-  /^(?:第[一二三四五六七八九十百零〇两\d]+[章节篇部分]|[一二三四五六七八九十百]+[、.．]|[（(][一二三四五六七八九十百\d]+[）)]|\d{1,3}(?:[、．]|[.](?!\d)))\s*\S/u;
+  /^(?:第[一二三四五六七八九十百零〇两\d]+(?:章|节|篇|部分)|[一二三四五六七八九十百]+[、.．]|[（(][一二三四五六七八九十百\d]+[）)]|【[^】]+】$|\d+(?:\.\d+){1,3}\s+)\s*\S*/u;
+const numbered = /^(\d{1,4})(?:[、．)]|\.(?!\d))\s*(\S.*)$/;
+const bullet = /^[-*+•]\s+(.+)/;
+const cells = (line) =>
+  line
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((cell) => cell.trim());
+const divider = (line) =>
+  line.includes("|") && cells(line).every((c) => /^:?-{3,}:?$/.test(c));
 
-export function parseReading(text) {
-  const blocks = [];
-  const outline = [];
-  let fence = null;
-  for (const raw of text.split(/\r\n?|\n/)) {
-    const line = raw.trim();
-    if (fence) {
-      if (line.startsWith(fence.marker)) fence = null;
-      else fence.lines.push(raw);
-      continue;
+function paragraphs(raw) {
+  if (raw.length < 280) return [raw];
+  const result = [];
+  let start = 0;
+  // 只在句末拆分，避免截断网址、小数和技术名词。
+  for (const m of raw.matchAll(/[。？！]+[”’」』）)]*|[.!?]+(?=\s)/gu)) {
+    const end = m.index + m[0].length;
+    if (end - start >= 165 && raw.length - end > 45) {
+      result.push(raw.slice(start, end));
+      start = end;
     }
+  }
+  result.push(raw.slice(start));
+  return result;
+}
+export function parseReading(text) {
+  const blocks = [],
+    outline = [];
+  const lines = text.split(/\r\n?|\n/);
+  const get = (i) => lines[i]?.trim() ?? "";
+  function title(value, level) {
+    outline.push({ index: blocks.length, title: value, level });
+    blocks.push({ kind: "heading", text: value, level });
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const line = get(i);
     if (!line) continue;
-    if (/^(?:\x60{3}|~~~)/.test(line)) {
-      fence = { kind: "code", marker: line.slice(0, 3), lines: [] };
-      blocks.push(fence);
+    const fence = /^(\x60{3,}|~{3,})\s*([^\s]*)/.exec(line);
+    if (fence) {
+      const code = { kind: "code", language: fence[2].slice(0, 32), lines: [] };
+      while (++i < lines.length) {
+        const close = get(i);
+        if (close.startsWith(fence[1]) && /^(?:\x60+|~+)$/.test(close)) break;
+        code.lines.push(lines[i]);
+      }
+      blocks.push(code);
       continue;
     }
     const md = /^(#{1,6})\s+(.+)$/.exec(line);
-    const numbered =
-      heading.test(line) && line.length <= 65 && !/[。！？；]$/.test(line);
-    if (md || numbered) {
-      const title = md ? md[2].replace(/\s+#+$/, "") : line;
-      const level = md?.[1].length ?? 2;
-      outline.push({ index: blocks.length, title, level });
-      blocks.push({ kind: "heading", text: title, level });
-    } else if (/^[-*+]\s+/.test(line)) {
-      const previous = blocks.at(-1);
-      const item = line.slice(2).trimStart();
-      if (previous?.kind === "list") previous.items.push(item);
-      else blocks.push({ kind: "list", items: [item] });
-    } else if (line.startsWith("> ")) {
-      blocks.push({ kind: "quote", text: line.slice(2) });
-    } else {
-      blocks.push({ kind: "paragraph", text: raw.trimEnd() });
+    if (md) {
+      title(md[2].replace(/\s+#+$/, ""), md[1].length);
+      continue;
     }
+    if (line.includes("|") && divider(get(i + 1))) {
+      const header = cells(line),
+        rows = [];
+      i++;
+      while (get(i + 1).includes("|")) rows.push(cells(get(++i)));
+      blocks.push({ kind: "table", header, rows });
+      continue;
+    }
+    if (/^[-*_]{3,}$/.test(line) && new Set(line).size === 1) {
+      blocks.push({ kind: "rule" });
+      continue;
+    }
+    const numberedItem = numbered.exec(line);
+    if (
+      numberedItem &&
+      (numbered.test(get(i + 1)) ||
+        /^\d+\)/.test(line) ||
+        line.length > 65 ||
+        /[。！？；]$/.test(line))
+    ) {
+      const items = [],
+        values = [];
+      while (true) {
+        const match = numbered.exec(get(i));
+        items.push(match[2]);
+        values.push(Number(match[1]));
+        if (!numbered.test(get(i + 1))) break;
+        i++;
+      }
+      blocks.push({ kind: "ordered", items, values });
+      continue;
+    }
+    if (
+      (heading.test(line) || numberedItem) &&
+      line.length <= 65 &&
+      !/[。！？；]$/.test(line)
+    ) {
+      title(line, /^[（(]|\d+\.\d+\s/.test(line) ? 3 : 2);
+      continue;
+    }
+    if (bullet.test(line)) {
+      const items = [bullet.exec(line)[1]];
+      while (bullet.test(get(i + 1))) items.push(bullet.exec(get(++i))[1]);
+      blocks.push({ kind: "list", items });
+      continue;
+    }
+    if (line.startsWith(">")) {
+      let quote = line.slice(1).trimStart();
+      while (get(i + 1).startsWith(">"))
+        quote += "\n" + get(++i).slice(1).trimStart();
+      blocks.push({ kind: "quote", text: quote });
+      continue;
+    }
+    for (const part of paragraphs(lines[i].trimEnd()))
+      blocks.push({ kind: "paragraph", text: part });
   }
-  // 没有标题的长文用段落开头导航，不在正文中插入额外标题。
   if (!outline.length && text.length > 900) {
     let distance = 900;
     blocks.forEach((b, index) => {
       if (distance >= 800 && b.text) {
-        const line = b.text.trim();
+        const t = b.text.trim();
         outline.push({
           index,
-          title: line.slice(0, 22) + (line.length > 22 ? "…" : ""),
+          title: t.slice(0, 22) + (t.length > 22 ? "…" : ""),
           level: 2,
         });
         distance = 0;
@@ -56,7 +127,6 @@ export function parseReading(text) {
   }
   return { blocks, outline };
 }
-
 export function positionKey(id, text) {
   // 避免正文修改后恢复到错误段落，本地不保存原文。
   let hash = 0;

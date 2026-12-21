@@ -1,0 +1,92 @@
+.read-prose ol {
+  padding-left: 1.8em;
+  margin: 0.85em 0;
+}
+.read-prose li + li {
+  margin-top: 0.26em;
+}
+.read-prose ol li::marker {
+  font-weight: 600;
+}
+.read-prose hr {
+  margin: 2em 0;
+  border: none;
+  border-top: 1px solid var(--rule);
+}
+.read-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.read-prose .snippet,
+.readTable {
+  overflow: auto;
+  margin: 1.4em 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.snippetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--panel);
+  color: var(--secondary);
+  border-bottom: 1px solid var(--rule);
+  padding: 8px 18px;
+  font:
+    13px/1.7 Consolas,
+    monospace;
+}
+.snippetHead button {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.snippetHead .lucide {
+  width: 15px;
+  height: 15px;
+}
+.read-prose .snippet pre {
+  margin: 0;
+  border-radius: 0;
+  font-size: 0.93em;
+  overflow-wrap: normal;
+}
+.syntax-comment {
+  color: var(--secondary);
+  font-style: italic;
+}
+.syntax-keyword {
+  color: var(--accent);
+  font-weight: 650;
+}
+.syntax-string {
+  color: #087959;
+}
+.syntax-number {
+  color: #b05118;
+}
+.reader[data-theme="night"] .syntax-number {
+  color: #ffb17e;
+}
+.reader[data-theme="night"] .syntax-string {
+  color: #82dfbc;
+}
+.readTable table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.93em;
+}
+.readTable th,
+.readTable td {
+  padding: 0.55em 0.85em;
+  min-width: 6em;
+  border-bottom: 1px solid var(--rule);
+}
+.readTable th {
+  background: var(--panel);
+  color: var(--ink);
+}
+.readTable tr:last-child td {
+  border: 0;
+}

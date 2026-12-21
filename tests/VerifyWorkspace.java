@@ -12,7 +12,8 @@ class VerifyWorkspace {
             WITH payload AS (SELECT CAST(? AS jsonb) AS j)
             SELECT
               j->'profile'->>'name' = (SELECT nickname FROM zhiyu.profile WHERE id=1)
-              AND j->'profile'->'topics' = (SELECT jsonb_agg(name ORDER BY id) FROM zhiyu.topic WHERE id<4)
+              AND j->'profile'->'topics' = (SELECT coalesce(jsonb_agg(name ORDER BY id),'[]'::jsonb) FROM zhiyu.topic WHERE id<>4)
+              AND j->'topics' = (SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'color',color,'icon',icon) ORDER BY id) FROM zhiyu.topic)
               AND j->'docs' = COALESCE((SELECT jsonb_agg(jsonb_build_object(
                 'id',id,'title',title,'url',coalesce(url,''),'cat',topic_id,'min',minutes,'desc',summary,
                 'body',body,'notes',notes,'noteVersion',note_version,'saved',saved,'tip',advice,'score',score)
@@ -28,7 +29,7 @@ class VerifyWorkspace {
                 FROM (SELECT * FROM zhiyu.conversation ORDER BY id DESC LIMIT 100) h),'[]'::jsonb)
             FROM payload
             """;
-        try (var c=DriverManager.getConnection(url,System.getenv("TEST_DB_USER"),System.getenv("TEST_DB_PASSWORD"))) {
+        try (var c=DriverManager.getConnection(url+"?sslResponseTimeout=60000",System.getenv("TEST_DB_USER"),System.getenv("TEST_DB_PASSWORD"))) {
             c.setReadOnly(true);
             try (var stmt=c.prepareStatement(sql)) {
                 stmt.setString(1,snapshot);

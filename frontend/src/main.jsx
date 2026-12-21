@@ -20,6 +20,7 @@ import {
   Empty,
   pages,
   colors,
+  TopicIcon,
   glyph,
   useApp,
 } from "./common";
@@ -29,7 +30,7 @@ import "./ui.css";
 import { ReviewCenter } from "./ReviewCenter";
 
 function Shell() {
-  const { db, filter, page, go, show, daily } = useApp();
+  const { db, filter, page, go, show, daily, topicList, topicMap } = useApp();
   return (
     <>
       <div id="shade" onClick={() => document.body.classList.remove("menu")} />
@@ -60,16 +61,18 @@ function Shell() {
             onClick={() => show("topics")}
           />
         </div>
-        {db.profile.topics.map((x, i) => (
-          <button
-            key={i}
-            className={"nav category " + (filter === i ? "chosen" : "")}
-            onClick={() => go(1, i)}
-          >
-            <i className="tagdot" style={{ "--tag": colors[i] }} />
-            {x}
-          </button>
-        ))}
+        {topicList
+          .filter((t) => t.id !== 4 || db.docs.some((d) => d.cat === 4))
+          .map(({ id: i, name: x }) => (
+            <button
+              key={i}
+              className={"nav category " + (filter === i ? "chosen" : "")}
+              onClick={() => go(1, i)}
+            >
+              <TopicIcon topic={topicMap[i]} />
+              <span title={x}>{x}</span>
+            </button>
+          ))}
         <div className="spacer" />
         <button className="nav" onClick={() => show("settings")}>
           <Settings />
@@ -267,6 +270,8 @@ function App() {
   async function refresh() {
     const snapshot = await request("/workspace");
     setDb(snapshot);
+    if (snapshot.topics)
+      setFilter((id) => (snapshot.topics.some((t) => t.id === id) ? id : -1));
     setChat(
       snapshot.history
         .slice()
@@ -365,12 +370,23 @@ function App() {
       notify(d.saved ? "已取消收藏" : "已加入我的收藏"),
     );
   const daily = db.tasks.filter((t) => t.date === today),
-    topics = [...db.profile.topics, "其他资料"];
+    topicList =
+      db.topics ??
+      [...db.profile.topics, "其他资料"].map((name, id) => ({
+        id,
+        name,
+        color: colors[id],
+        icon: "folder",
+      })),
+    topicMap = Object.fromEntries(topicList.map((t) => [t.id, t])),
+    topics = Object.fromEntries(topicList.map((t) => [t.id, t.name]));
   return (
     <Context.Provider
       value={{
         db,
         topics,
+        topicList,
+        topicMap,
         filter,
         setFilter,
         page,

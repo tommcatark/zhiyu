@@ -72,6 +72,39 @@ class WorkspaceTest {
         assertEquals("关注指标",item.notes());
     }
 
+    @Test void customTopicsKeepStableIdsAndOriginalText() {
+        var topic=service.saveTopic(null,new TopicInput("摄影","#3266fe","book"));
+        assertTrue(topic.id()>4);
+        String raw="  # 构图\n\n1. 留白\n2. 色彩\n";
+        var doc=service.save(null,new Material("摄影基础",raw,"",-1));
+        assertEquals(topic.id(),doc.cat());
+        assertEquals(raw,doc.body());
+        service.notes(doc.id(),"保留笔记",0L);
+        service.bookmark(doc.id(),true);
+        service.savePlan(null,new Plan("拍照",doc.id(),LocalDate.now(),20));
+        service.saveTopic(topic.id(),new TopicInput("人像","#333333","pen"));
+        assertEquals(topic.id(),service.snapshot().docs().get(0).cat());
+        service.deleteTopic(topic.id());
+        var w=service.snapshot();
+        var saved=w.docs().get(0);
+        assertEquals(4,saved.cat());
+        assertTrue(saved.saved());
+        assertEquals("保留笔记",saved.notes());
+        assertEquals(doc.id(),w.tasks().get(0).doc());
+        assertThrows(IllegalArgumentException.class,()->service.save(null,new Material("过期","", "",topic.id())));
+    }
+
+    @Test void topicGuardsAndGaps() {
+        service.deleteTopic(1);
+        var x=service.saveTopic(null,new TopicInput("Rust","#123456","code"));
+        var item=service.save(null,new Material("借用","Rust", "",x.id()));
+        assertEquals(x.id(),item.cat());
+        assertEquals(4,service.save(null,new Material("JVM","java","",-1)).cat());
+        assertThrows(IllegalArgumentException.class,()->service.deleteTopic(4));
+        assertThrows(IllegalArgumentException.class,()->service.saveTopic(null,new TopicInput(" rust ","#123456","book")));
+        assertThrows(IllegalArgumentException.class,()->service.saveTopic(null,new TopicInput("新主题","red","book")));
+    }
+
     @Test void duplicateTitle(){
         create();
         assertThrows(IllegalStateException.class,()->service.save(null,new Material("java 线程池","","",-1)));

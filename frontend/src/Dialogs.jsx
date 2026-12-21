@@ -3,6 +3,8 @@ import { X, ChevronDown, Check, RotateCcw } from "lucide-react";
 import { useApp, IconButton, Tag, Empty, request } from "./common";
 import { Tasks } from "./Dashboard";
 import { Reader } from "./Reader";
+import { TopicManager } from "./Topics";
+import { BodyEditor } from "./BodyEditor";
 
 function SearchBox() {
   const { db, topics, show } = useApp(),
@@ -68,7 +70,8 @@ function EntryForm({ children, submit, label = "保存", extra, busy }) {
   );
 }
 function Add({ doc }) {
-  const { topics, mutate, go, show } = useApp();
+  const { topicList, filter, mutate, go, show } = useApp();
+  const [body, setBody] = useState(doc?.body ?? "");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
   async function loadFile(e) {
@@ -80,11 +83,7 @@ function Add({ doc }) {
       setInfo("请上传不超过 8 MB 的文件");
       return;
     }
-    if (
-      form.elements.body.value.trim() &&
-      !window.confirm("用文件内容替换当前正文？")
-    )
-      return;
+    if (body.trim() && !window.confirm("用文件内容替换当前正文？")) return;
     const data = new FormData();
     data.append("file", file);
     setBusy(true);
@@ -93,7 +92,7 @@ function Add({ doc }) {
       const result = await request("/import", "POST", data);
       if (!form.elements.title.value.trim())
         form.elements.title.value = result.title;
-      form.elements.body.value = result.body;
+      setBody(result.body);
       setInfo("已提取 " + result.body.length + " 个字符，请检查后保存。");
     } catch (e) {
       setInfo(e.message);
@@ -153,21 +152,13 @@ function Add({ doc }) {
           placeholder="https://"
         />
       </label>
-      <label>
-        正文或笔记（选填）
-        <textarea
-          name="body"
-          defaultValue={doc?.body}
-          maxLength={35000}
-          placeholder="粘贴正文，估算阅读时间…"
-        />
-      </label>
+      <BodyEditor body={body} onChange={setBody} busy={busy} />
       <label>
         学习主题
         <span className="select">
-          <select name="cat" defaultValue={doc?.cat ?? -1}>
+          <select name="cat" defaultValue={doc?.cat ?? filter}>
             <option value="-1">自动识别</option>
-            {topics.map((x, i) => (
+            {topicList.map(({ name: x, id: i }) => (
               <option key={i} value={i}>
                 {x}
               </option>
@@ -257,7 +248,7 @@ function TaskForm({ task: t, doc: d }) {
     </EntryForm>
   );
 }
-function Profile({ topicsOnly }) {
+function Profile() {
   const { db, mutate, close, notify } = useApp(),
     p = db.profile;
   return (
@@ -266,9 +257,7 @@ function Profile({ topicsOnly }) {
         mutate(
           "/profile",
           "PUT",
-          topicsOnly
-            ? { ...p, topics: Object.values(v) }
-            : { ...p, name: v.name },
+          db.topics ? { name: v.name } : { ...p, name: v.name },
           () => {
             close();
             notify("设置已保存");
@@ -276,45 +265,34 @@ function Profile({ topicsOnly }) {
         )
       }
     >
-      {topicsOnly ? (
-        p.topics.map((x, i) => (
-          <label key={i}>
-            主题 {i + 1}
-            <input name={"topic" + i} required maxLength={9} defaultValue={x} />
-          </label>
-        ))
-      ) : (
-        <>
-          <label>
-            你的昵称
-            <input name="name" maxLength={8} required defaultValue={p.name} />
-          </label>
-          <p className="hint pad">
-            单人工作区 · 资料、计划、笔记和问答已存入 PostgreSQL。
-          </p>
-          <p className="hint">
-            问答模式 · {db.aiEnabled ? "已配置外部模型" : "本地资料检索"}
-          </p>
-          <button
-            type="button"
-            className="plain pad"
-            onClick={() => {
-              const url = URL.createObjectURL(
-                new Blob([JSON.stringify(db, null, 2)], {
-                  type: "application/json",
-                }),
-              );
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = "知屿学习记录.json";
-              a.click();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
-            }}
-          >
-            导出学习记录（含最近 100 条问答）
-          </button>
-        </>
-      )}
+      <label>
+        你的昵称
+        <input name="name" maxLength={8} required defaultValue={p.name} />
+      </label>
+      <p className="hint pad">
+        单人工作区 · 资料、计划、笔记和问答已存入 PostgreSQL。
+      </p>
+      <p className="hint">
+        问答模式 · {db.aiEnabled ? "已配置外部模型" : "本地资料检索"}
+      </p>
+      <button
+        type="button"
+        className="plain pad"
+        onClick={() => {
+          const url = URL.createObjectURL(
+            new Blob([JSON.stringify(db, null, 2)], {
+              type: "application/json",
+            }),
+          );
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "知屿学习记录.json";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }}
+      >
+        导出学习记录（含最近 100 条问答）
+      </button>
     </EntryForm>
   );
 }
@@ -328,7 +306,7 @@ export function Dialogs() {
     const node = ref.current;
     if (!node) return;
     node.showModal();
-    node.querySelector("input")?.focus();
+    node.querySelector("input:not([type=file])")?.focus();
     return () => node.close();
   }, []);
   if (x === "read" && d) return <Reader doc={d} task={t} />;
@@ -413,9 +391,8 @@ export function Dialogs() {
           ) : (
             <Empty>今天没有待完成的学习任务</Empty>
           ))}
-        {(x === "topics" || x === "settings") && (
-          <Profile topicsOnly={x === "topics"} />
-        )}
+        {x === "topics" && <TopicManager />}
+        {x === "settings" && <Profile />}
         {(x === "delDoc" || x === "delTask") && (
           <EntryForm
             label="确认删除"

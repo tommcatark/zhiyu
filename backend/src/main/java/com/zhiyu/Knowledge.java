@@ -36,19 +36,27 @@ class Knowledge {
         return !url.isBlank() && !model.isBlank() && !key.isBlank();
     }
 
-    Document classify(Material input, List<String> topics) {
-        String text = (input.title()+" "+input.body()).toLowerCase(Locale.ROOT);
-        List<List<String>> matches = new ArrayList<>();
-        int best = 4, high = 0;
-        for (int i=0; i<4; i++) {
-            var keys = new LinkedHashSet<>(Arrays.asList(KEYWORDS[i].split(",")));
-            keys.add(topics.get(i).toLowerCase(Locale.ROOT));
-            var hits = keys.stream().filter(text::contains).toList();
-            matches.add(hits);
-            if (hits.size()>high) { high=hits.size(); best=i; }
+    Document classify(Material input, List<Topic> topics) {
+        String title=input.title().toLowerCase(Locale.ROOT);
+        String text=title+" "+input.body().toLowerCase(Locale.ROOT);
+        var matches=new HashMap<Integer,List<String>>();
+        String[] defaults={"AI 应用","Java 后端","算法刷题","系统设计"};
+        int best=4, high=0;
+        for (var topic : topics) {
+            int id=topic.id();
+            if (id==4) continue;
+            String name=topic.name().toLowerCase(Locale.ROOT);
+            var keys=new LinkedHashSet<String>();
+            keys.add(name);
+            if (id<defaults.length && defaults[id].equalsIgnoreCase(name))
+                keys.addAll(Arrays.asList(KEYWORDS[id].split(",")));
+            var hits=keys.stream().filter(text::contains).toList();
+            matches.put(id,hits);
+            int rank=hits.size()+(title.contains(name)?30:text.contains(name)?15:0);
+            if(rank>high){high=rank;best=id;}
         }
-        int cat = input.cat() == -1 ? best : input.cat();
-        List<String> hits = cat == 4 ? List.of() : matches.get(cat);
+        int cat=input.cat()==-1?best:input.cat();
+        List<String> hits=matches.getOrDefault(cat,List.of());
         int score = cat == 4 ? 35 : Math.min(98,60+hits.size()*8);
         String body = input.body();
         int minutes = body.isBlank()?5:Math.max(1,(body.length()+319)/320);

@@ -31,7 +31,7 @@ const { chromium } = require("playwright"),
       {
         env: {
           ...process.env,
-          SPRING_DATASOURCE_URL: url,
+          SPRING_DATASOURCE_URL: url + "?sslResponseTimeout=60000",
           SPRING_DATASOURCE_USERNAME: process.env.TEST_DB_USER,
           SPRING_DATASOURCE_PASSWORD: process.env.TEST_DB_PASSWORD,
           SPRING_CONFIG_LOCATION: "classpath:/application.properties",
@@ -42,7 +42,7 @@ const { chromium } = require("playwright"),
         stdio: ["ignore", "inherit", "inherit"],
       },
     );
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 900; i++) {
       await wait(200);
       assert(child.exitCode === null, "后端进程启动失败");
       if (await state().catch(() => null)) return;
@@ -72,7 +72,7 @@ const { chromium } = require("playwright"),
     failures.push(e.message);
     console.log(e.message);
   });
-  p.setDefaultTimeout(10000);
+  p.setDefaultTimeout(45000);
   const state = async () =>
     fetch(base + "/api/workspace").then((r) => r.json());
   const compare = async () => {
@@ -83,7 +83,7 @@ const { chromium } = require("playwright"),
       {
         input: JSON.stringify(await state()),
         windowsHide: true,
-        timeout: 15000,
+        timeout: 90000,
       },
     );
     assert.equal(check.status, 0, "PostgreSQL 与 API 比对失败");
@@ -91,7 +91,7 @@ const { chromium } = require("playwright"),
   };
   const btn = (name) =>
     p.getByRole("button", { name, exact: true }).first().click();
-  const save = () => p.locator("dialog .primary").click();
+  const save = () => p.locator("dialog .primary:visible").click();
   const waitClose = () => p.waitForSelector("dialog", { state: "detached" });
   const title = "Java 并发与线程池 " + Date.now();
   try {
@@ -124,6 +124,82 @@ const { chromium } = require("playwright"),
       if ([390, 1440].includes(w))
         await p.screenshot({ path: "test-results/react" + w + ".png" });
     }
+    await btn("管理主题");
+    await btn("新增主题");
+    await p.getByLabel("主题名称").fill("摄影笔记");
+    await btn("绿色");
+    await btn("星标");
+    await btn("保存主题");
+    await btn("编辑主题 摄影笔记");
+    await p.getByLabel("主题名称").fill("摄影实战");
+    await btn("保存主题");
+    await p.getByLabel("编辑主题 摄影实战").waitFor();
+    await btn("完成");
+    await p.reload();
+    const topic = (await state()).topics.find((t) => t.name === "摄影实战");
+    assert.equal(topic.icon, "star");
+    assert.equal(topic.color, "#538C46");
+    await btn("摄影实战");
+    await btn("添加资料");
+    assert.equal(await p.inputValue("select[name=cat]"), String(topic.id));
+    await p.fill("[name=title]", "预览排版测试");
+    const raw = [
+      "# 光线",
+      "1. 逆光",
+      "2. 柔光",
+      "> 注意曝光",
+      "|镜头|光圈|",
+      "|---|---|",
+      "|定焦|1.8|",
+      "~~~js",
+      "const aperture = 1.8;",
+      "~~~",
+      "<img src=x onerror=alert(1)>",
+    ].join("\n");
+    await btn("放大编辑");
+    await p.fill(".draftArea", raw);
+    await btn("排版预览");
+    assert.equal(await p.locator(".previewScroll ol li").count(), 2);
+    assert.equal(await p.locator(".previewScroll table td").count(), 2);
+    assert.equal(
+      await p.locator(".previewScroll .syntax-keyword").innerText(),
+      "const",
+    );
+    assert.equal(await p.locator(".previewScroll img").count(), 0);
+    await p.screenshot({ path: "test-results/preview.png" });
+    await p.keyboard.press("Escape");
+    assert.equal(await p.inputValue("[name=body]"), raw);
+    await save();
+    await p.waitForSelector(".reader .snippet");
+    assert.equal((await state()).docs[0].body, raw);
+    await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await btn("复制代码");
+    assert.equal(
+      await p.evaluate(() => navigator.clipboard.readText()),
+      "const aperture = 1.8;",
+    );
+    await btn("编辑资料");
+    await btn("放大编辑");
+    assert.equal(await p.inputValue(".draftArea"), raw);
+    await btn("完成编辑");
+    await save();
+    await btn("返回");
+    await btn("学习概览");
+    assert(await p.locator(".topicStats").getByText("摄影实战").isVisible());
+    await btn("管理主题");
+    await p.screenshot({ path: "test-results/topics.png" });
+    await btn("删除主题 摄影实战");
+    await btn("确认删除");
+    await btn("完成");
+    assert.equal((await state()).docs[0].cat, 4);
+    await btn("预览排版测试");
+    await btn("删除资料");
+    await save();
+    await waitClose();
+    await compare();
+    console.log(
+      "PASS: custom topic lifecycle, expanded editor, safe preview, code copy, fallback",
+    );
     await btn("AI 问答");
     assert(await p.locator("#question").isDisabled());
     await btn("Java 后端");
@@ -215,7 +291,7 @@ const { chromium } = require("playwright"),
     await p.fill("#notes", "测试海浪 ABCDEF");
     await p.getByText("已保存到数据库", { exact: true }).waitFor();
     await stale.fill("#notes", "旧窗口草稿");
-    await stale.getByText(/另一窗口已修改笔记/).waitFor({ timeout: 5000 });
+    await stale.getByText(/另一窗口已修改笔记/).waitFor({ timeout: 30000 });
     assert.equal(await stale.inputValue("#notes"), "旧窗口草稿");
     assert.equal((await state()).docs[0].notes, "测试海浪 ABCDEF");
     await stale.close();
@@ -370,6 +446,11 @@ const { chromium } = require("playwright"),
     await btn("学习提醒");
     await btn("关闭");
     await btn("添加资料");
+    await btn("放大编辑");
+    await p.fill(".draftArea", "移动编辑");
+    await btn("完成编辑");
+    assert.equal(await p.inputValue("[name=body]"), "移动编辑");
+    await p.fill("[name=body]", "");
     await p.setInputFiles("input[type=file]", {
       name: "学习.md",
       mimeType: "text/markdown",

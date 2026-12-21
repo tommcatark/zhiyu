@@ -1,6 +1,17 @@
 import { createContext, useContext, useRef, useLayoutEffect } from "react";
 import {
   FolderOpen,
+  Folder,
+  BookOpen,
+  Coffee,
+  CodeXml,
+  Layers,
+  Globe,
+  Music,
+  PenLine,
+  FlaskConical,
+  ChartColumn,
+  Star,
   Brain,
   LayoutDashboard,
   LibraryBig,
@@ -92,11 +103,32 @@ export function Empty({ children }) {
     </div>
   );
 }
+export const icons = {
+  folder: [Folder, "文件夹"],
+  book: [BookOpen, "书本"],
+  brain: [Brain, "思维"],
+  coffee: [Coffee, "咖啡"],
+  code: [CodeXml, "编程"],
+  layers: [Layers, "架构"],
+  globe: [Globe, "世界"],
+  music: [Music, "音乐"],
+  pen: [PenLine, "写作"],
+  flask: [FlaskConical, "科学"],
+  chart: [ChartColumn, "图表"],
+  star: [Star, "星标"],
+};
+export function TopicIcon({ topic }) {
+  const Icon = icons[topic?.icon]?.[0] ?? Folder;
+  return <Icon aria-hidden="true" style={{ color: topic?.color }} />;
+}
+
 export function Tag({ cat }) {
-  const { topics } = useApp();
+  const { topicMap } = useApp();
+  const topic = topicMap[cat] ?? topicMap[4];
   return (
-    <span className="tag" style={{ "--tag": colors[cat] }}>
-      {topics[cat]}
+    <span className="tag" style={{ "--tag": topic.color }}>
+      <TopicIcon topic={topic} />
+      <span>{topic.name}</span>
     </span>
   );
 }

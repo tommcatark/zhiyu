@@ -8,12 +8,14 @@
 - V2 增加笔记版本、标题和问题的非空白检查、任务完成日期索引，仅在缺失时写入个人设置与主题。业务记录按实际操作创建。
 - `flyway_schema_history` 保存迁移结果。升级时追加迁移，保留已应用脚本的内容和校验值。
 
+- V3 位于 `backend/src/main/java/db/migration/V3__custom_topics.java`。升级时扩展主题与资料外键为整数，移除原有主题编号范围限制，添加图标、颜色和从 5 开始的独立序列。既有资料、主题编号和名称保留。升级前建议备份数据库，重启新版后端运行迁移。
+
 ## 表与关联
 
 | 表 | 主键及关键字段 | 约束与用途 |
 | --- | --- | --- |
 | profile | id、nickname | 单人工作区，id 固定为 1 |
-| topic | id、name | 编号 0 至 3 为四个可编辑主题，4 为其他资料 |
+| topic | id、name、color、icon | 4 固定为其他资料，其余主题可增删改，删除时在同一事务中转移资料 |
 | document | id、topic_id、title、title_key、url、body、saved、notes、note_version | topic_id 关联主题。标准化标题及非空链接各自唯一。每篇资料只有一份当前笔记 |
 | task | id、document_id、planned_on、minutes、completed_on | 可不关联资料。同一资料同一天至多一项计划。完成日期为空表示未完成 |
 | review | document_id、question、due_on、stage、last_reviewed | 一篇资料最多一张复习卡。评分时对该行加锁，阻止同一天重复推进 |

@@ -13,11 +13,13 @@ final class Models {
     record Plan(String title, Long doc, LocalDate date, int min) {}
     record Completion(Boolean done) {}
     record Profile(String name, List<String> topics) {}
+    record Topic(int id, String name, String color, String icon) {}
+    record TopicInput(String name, String color, String icon) {}
     record Review(long doc, String question, LocalDate due, int stage, LocalDate lastReviewed) {}
     record Rating(Boolean remembered) {}
     record Exchange(long id, String question, String text, Long ref, String source) {}
     record Workspace(Profile profile, List<Document> docs, List<Task> tasks, boolean aiEnabled,
-                     List<Review> reviews, List<Exchange> history) {}
+                     List<Review> reviews, List<Exchange> history, List<Topic> topics) {}
     record Question(String text) {}
     record Answer(String text, Long ref, String source) {}
 }
