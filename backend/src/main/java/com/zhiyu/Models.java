@@ -6,6 +6,13 @@ import java.util.List;
 final class Models {
     record Document(long id, int cat, int min, int score, String title, String desc, String body,
                     String url, String tip, boolean saved, String notes, long noteVersion) {}
+    record DocumentSummary(long id, int cat, int min, int score, String title, String desc, boolean saved) {}
+    record DocumentPage(List<DocumentSummary> items, long total, int page, int size, int pages) {}
+    record TopicStats(int cat, long count, long saved, long notes, long minutes) {}
+    record Link(long id, String title) {}
+    record Overview(Profile profile, List<Topic> topics, List<TopicStats> stats, List<Task> tasks,
+                    List<Review> reviews, List<Exchange> history, List<Link> references,
+                    List<Link> suggestions, boolean aiEnabled) {}
     record Material(String title, String body, String url, Integer cat) {}
     record Mark(Boolean saved) {}
     record Notes(String notes, Long noteVersion) {}

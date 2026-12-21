@@ -13,6 +13,22 @@ class WorkspaceController {
     @GetMapping("/workspace")
     Workspace workspace() { return service.snapshot(); }
 
+    @GetMapping("/workspace/overview")
+    Overview overview() { return service.overview(); }
+
+    @GetMapping("/documents")
+    DocumentPage documents(@RequestParam(defaultValue="1") int page,
+                           @RequestParam(defaultValue="12") int size,
+                           @RequestParam(defaultValue="-1") int cat,
+                           @RequestParam(defaultValue="all") String scope,
+                           @RequestParam(defaultValue="newest") String sort,
+                           @RequestParam(defaultValue="") String q) {
+        return service.documents(page,size,cat,scope,sort,q);
+    }
+
+    @GetMapping("/documents/{id}")
+    Document document(@PathVariable long id) { return service.document(id); }
+
     @PostMapping("/documents")
     Document add(@RequestBody Material input) { return service.save(null,input); }
 

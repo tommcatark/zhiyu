@@ -92,7 +92,10 @@ java -jar backend/target/zhiyu.jar
 
 | 路径 | 用途 |
 | --- | --- |
-| GET /api/workspace | 返回工作区和问答历史 |
+| GET /api/workspace/overview | 加载首页统计、计划、主题、复习与问答信息 |
+| GET /api/workspace | 导出完整工作区和最近 100 条问答 |
+| GET /api/documents | 分页查询资料摘要，支持主题、收藏、笔记、复习卡筛选和跨页搜索 |
+| GET /api/documents/{id} | 读取指定资料的正文与笔记 |
 | POST /api/import | 提取上传文件的标题和正文，不直接入库 |
 | POST /api/documents | 添加资料并分类 |
 | PUT、DELETE /api/documents/{id} | 修改或删除资料 |
@@ -108,6 +111,8 @@ java -jar backend/target/zhiyu.jar
 | POST、PUT、DELETE /api/reviews/{文档编号} | 创建复习卡、评分或移出复习 |
 
 ## 测试
+
+- 在 frontend 目录执行 `npm run build`，再执行 `node --test tests/library.cjs tests/reading.test.mjs`。分页测试使用模拟资料和本机浏览器，可用 CHROME_PATH 指定 Chrome，无需数据库。
 
 - 后端在 backend 目录运行 `mvn test`，使用 H2 的 PostgreSQL 模式以及本机临时模拟模型服务，无需外部密钥。
 - PostgreSQL 集成测试先构建 JAR，设置 TEST_JDBC_URL、TEST_DB_USER、TEST_DB_PASSWORD，地址须为本机专用测试库，格式如 `jdbc:postgresql://127.0.0.1:5432/zhiyu_test`。根目录执行 `node tests/postgres.mjs`，脚本在 18824 端口启动并重启应用，验证并发去重、评分互斥、数据持久化和关联删除。

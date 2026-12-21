@@ -394,6 +394,33 @@ h2 svg.lucide {
 }
 .feed > .head {
   margin: 1px 2px 15px;
+  flex-wrap: wrap;
+}
+.libraryScopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #ebecf5;
+}
+.libraryScopes button {
+  border-radius: 9px;
+  padding: 7px clamp(7px, 2vw, 16px);
+  color: #60637a;
+  gap: 5px;
+}
+.libraryScopes button[aria-pressed="true"] {
+  background: white;
+  color: var(--violet);
+  font-weight: 600;
+  box-shadow: 0 1px 4px #32235e18;
+}
+.libraryScopes span {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #efecff;
+  font-size: 12px;
 }
 .small,
 .plain {

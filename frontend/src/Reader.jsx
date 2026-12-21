@@ -201,7 +201,7 @@ function Settings({ prefs, change }) {
   );
 }
 
-export function Reader({ doc: d, task: t }) {
+export function Reader({ doc: d, task: t, openNotes = false }) {
   const { mutate, show, star, toggle, daily, db, go, close, error } = useApp();
   const target = t || daily.find((x) => x.doc === d.id);
   const reviewed = db.reviews.some((r) => r.doc === d.id);
@@ -213,10 +213,9 @@ export function Reader({ doc: d, task: t }) {
     format = useRef(null),
     contents = useRef(null);
   const [narrow, setNarrow] = useState(() => innerWidth < 1060);
-  const [side, setSide] = useState(() =>
-    !narrow && outline.length ? "toc" : null,
-  );
-  const returnToContents = useRef(false);
+  const defaultSide = !narrow && outline.length ? "toc" : null;
+  const [side, setSide] = useState(openNotes ? "notes" : defaultSide);
+  const returnToContents = useRef(openNotes && defaultSide === "toc");
   const [focus, setFocus] = useState(false);
   const [formatting, setFormatting] = useState(false);
   const [prefs, setPrefs] = useState(preferences);

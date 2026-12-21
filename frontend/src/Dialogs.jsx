@@ -1,3 +1,4 @@
+import { Loading, Pagination, useDocuments } from "./Pagination";
 import { useState, useRef, useEffect } from "react";
 import { X, ChevronDown, Check, RotateCcw } from "lucide-react";
 import { useApp, IconButton, Tag, Empty, request } from "./common";
@@ -7,26 +8,33 @@ import { TopicManager } from "./Topics";
 import { BodyEditor } from "./BodyEditor";
 
 function SearchBox() {
-  const { db, topics, show } = useApp(),
-    [q, setQ] = useState("");
-  const list = db.docs.filter((d) =>
-    [d.title, d.desc, d.body, d.notes, topics[d.cat]]
-      .join(" ")
-      .toLowerCase()
-      .includes(q.trim().toLowerCase()),
-  );
+  const { db, show } = useApp();
+  const [q, setQ] = useState(""),
+    [query, setQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q.trim()), 200);
+    return () => clearTimeout(t);
+  }, [q]);
+  const result = useDocuments({ q: query }, db);
+  const list = result.data?.items;
+  const results = useRef();
   return (
     <>
       <input
         id="query"
+        maxLength={200}
         type="search"
         autoFocus
         onChange={(e) => setQ(e.target.value)}
         placeholder="搜索标题、正文、主题和笔记"
         aria-label="搜索知识库"
       />
-      <div id="results">
-        {list.length ? (
+      <div id="results" ref={results}>
+        {query !== q.trim() ? (
+          <p className="hint">正在搜索…</p>
+        ) : !list ? (
+          <Loading result={result} />
+        ) : list.length ? (
           list.map((d) => (
             <button key={d.id} onClick={() => show("read", { doc: d.id })}>
               <Tag cat={d.cat} />
@@ -37,6 +45,12 @@ function SearchBox() {
           <Empty>没有匹配的资料</Empty>
         )}
       </div>
+      {query === q.trim() && result.data?.pages > 1 && (
+        <Pagination
+          result={result}
+          onChange={() => (results.current.scrollTop = 0)}
+        />
+      )}
     </>
   );
 }
@@ -110,8 +124,8 @@ function Add({ doc }) {
           doc ? "PUT" : "POST",
           { ...v, cat: Number(v.cat) },
           (d) => {
-            go(1);
-            show("read", { doc: d.id });
+            if (!doc) go(1);
+            show("read", { doc: d.id, detail: d });
           },
         )
       }
@@ -278,17 +292,22 @@ function Profile() {
       <button
         type="button"
         className="plain pad"
-        onClick={() => {
-          const url = URL.createObjectURL(
-            new Blob([JSON.stringify(db, null, 2)], {
-              type: "application/json",
-            }),
-          );
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = "知屿学习记录.json";
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        onClick={async () => {
+          try {
+            const snapshot = await request("/workspace");
+            const url = URL.createObjectURL(
+              new Blob([JSON.stringify(snapshot, null, 2)], {
+                type: "application/json",
+              }),
+            );
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "知屿学习记录.json";
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } catch (e) {
+            notify(e.message);
+          }
         }}
       >
         导出学习记录（含最近 100 条问答）
@@ -300,7 +319,7 @@ export function Dialogs() {
   const { modal, db, close, daily, mutate, error, show } = useApp();
   const ref = useRef(),
     x = modal.type,
-    d = db.docs.find((v) => v.id === modal.doc),
+    d = modal.detail,
     t = db.tasks.find((v) => v.id === modal.task);
   useEffect(() => {
     const node = ref.current;
@@ -309,7 +328,8 @@ export function Dialogs() {
     node.querySelector("input:not([type=file])")?.focus();
     return () => node.close();
   }, []);
-  if (x === "read" && d) return <Reader doc={d} task={t} />;
+  if (x === "read" && d)
+    return <Reader doc={d} task={t} openNotes={modal.openNotes} />;
   const pending = daily.filter((t) => !t.completedOn);
   const title = {
     topics: "管理学习主题",
@@ -321,7 +341,7 @@ export function Dialogs() {
     clearHistory: "清空全部问答记录？",
     bell: "今日提醒",
     search: "搜索知识库",
-    read: d?.title,
+    read: "正在加载资料…",
     task: t ? "编辑任务" : "添加学习任务",
     delDoc: "删除这篇资料？",
     delTask: "删除这项学习任务？",
@@ -370,7 +390,7 @@ export function Dialogs() {
             label="确认删除"
             submit={() =>
               mutate(
-                x === "clearHistory" ? "/history" : "/reviews/" + d.id,
+                x === "clearHistory" ? "/history" : "/reviews/" + modal.doc,
                 "DELETE",
                 undefined,
                 close,
@@ -378,7 +398,7 @@ export function Dialogs() {
             }
           >
             <p>
-              {d
+              {x === "deleteReview"
                 ? "只移除复习卡，保留原始资料和笔记。"
                 : "清空后无法恢复，知识库资料不受影响。"}
             </p>

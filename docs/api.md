@@ -6,7 +6,10 @@
 
 | 方法和路径 | 输入 | 结果 |
 | --- | --- | --- |
-| GET /workspace | 无 | profile、topics、docs、tasks、reviews、history、aiEnabled |
+| GET /workspace/overview | 无 | 工作区概览，含主题统计 stats、计划、复习、问答记录、引用标题和建议，不含资料正文 |
+| GET /workspace | 无 | 完整快照，仅用于导出和兼容旧版客户端 |
+| GET /documents | page、size、scope、cat、sort、q | items 为当前页摘要，另含 total、page、size、pages |
+| GET /documents/{id} | 资料 ID | 完整资料，含正文、笔记和版本号 |
 | POST /import | multipart/form-data，字段 file | title、body。仅预览，确认后再提交资料 |
 | POST /documents | title、body、url、cat | 新建的资料，含 id 和 noteVersion |
 | PUT /documents/{id} | 同上 | 更新后的资料，保留收藏和笔记 |
@@ -27,6 +30,15 @@
 | DELETE /reviews/{id} | 无 | 仅移出复习 |
 | POST /ask | text | text、ref、source，ref 指向命中资料 |
 | DELETE /history | 无 | 清空全部问答历史 |
+
+## 资料分页
+
+知识库默认从第 1 页起，每页 12 条，支持 24 和 48 条。首页推荐使用 4 条。页码超出范围时返回最后一页，空结果的页码和总页数均为 1。摘要包含 id、cat、min、score、title、desc 和 saved。
+
+- scope 可选 all、saved、notes、reviews，默认 all。cat 默认 -1 表示全部主题。
+- sort 可选 newest、minutes、recommended，默认按 id 倒序，同分按 id 倒序。
+- q 是最长 200 字的关键词，按字面值在标题、摘要、正文、笔记及主题中查找。
+- 例如 `GET /api/documents?page=2&size=12&scope=notes&cat=1&sort=minutes`。
 
 ## 保存资料和笔记
 

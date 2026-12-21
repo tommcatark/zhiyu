@@ -46,11 +46,12 @@ export function dateKey(d) {
     .map((n) => String(n).padStart(2, "0"))
     .join("-");
 }
-export async function request(path, method = "GET", body) {
+export async function request(path, method = "GET", body, signal) {
   let r;
   try {
     r = await fetch("/api" + path, {
       method,
+      signal,
       headers:
         body && !(body instanceof FormData)
           ? { "Content-Type": "application/json" }

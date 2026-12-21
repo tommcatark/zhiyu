@@ -30,7 +30,8 @@ import "./ui.css";
 import { ReviewCenter } from "./ReviewCenter";
 
 function Shell() {
-  const { db, filter, page, go, show, daily, topicList, topicMap } = useApp();
+  const { db, filter, scope, page, go, show, daily, topicList, topicMap } =
+    useApp();
   return (
     <>
       <div id="shade" onClick={() => document.body.classList.remove("menu")} />
@@ -62,12 +63,12 @@ function Shell() {
           />
         </div>
         {topicList
-          .filter((t) => t.id !== 4 || db.docs.some((d) => d.cat === 4))
+          .filter((t) => t.id !== 4 || db.stats.some((t) => t.cat === 4))
           .map(({ id: i, name: x }) => (
             <button
               key={i}
               className={"nav category " + (filter === i ? "chosen" : "")}
-              onClick={() => go(1, i)}
+              onClick={() => go(1, i, scope)}
             >
               <TopicIcon topic={topicMap[i]} />
               <span title={x}>{x}</span>
@@ -162,26 +163,19 @@ function Chat() {
           ? "将问题和命中资料片段发送给已配置的模型。请勿输入敏感信息。"
           : "当前使用本地关键词检索，显示资料或笔记原文。未配置大模型。"}
       </p>
-      {db.docs.length > 0 && (
+      {db.total > 0 && (
         <div className="filters">
-          {db.docs
-            .filter((d) => d.notes || d.body)
-            .slice(0, 3)
-            .map((d) => (
-              <button
-                key={d.id}
-                disabled={waiting}
-                onClick={() => ask(d.title)}
-              >
-                {d.title}
-              </button>
-            ))}
+          {db.suggestions.map((d) => (
+            <button key={d.id} disabled={waiting} onClick={() => ask(d.title)}>
+              {d.title}
+            </button>
+          ))}
         </div>
       )}
       <div ref={scroll} className="convo" aria-live="polite">
         {chat.length ? (
           chat.map((m, i) => {
-            const d = db.docs.find((x) => x.id === m.ref);
+            const d = db.references.find((x) => x.id === m.ref);
             return (
               <div key={i} className={"bubble " + (m.mine ? "me" : "")}>
                 {m.source && <div className="muted">{m.source}</div>}
@@ -202,7 +196,7 @@ function Chat() {
           })
         ) : (
           <Empty>
-            {db.docs.length
+            {db.total
               ? "输入资料标题或笔记中的关键词，查找相关内容"
               : "知识库还是空的，添加资料后就能检索正文和笔记"}
           </Empty>
@@ -220,14 +214,14 @@ function Chat() {
       >
         <input
           id="question"
-          disabled={!db.docs.length}
+          disabled={!db.total}
           name="question"
           maxLength={200}
           required
           aria-label="问题"
           placeholder="输入一个问题…"
         />
-        <button disabled={waiting || !db.docs.length} className="primary">
+        <button disabled={waiting || !db.total} className="primary">
           <SendHorizontal />
           提问
         </button>
@@ -239,6 +233,7 @@ function App() {
   const [db, setDb] = useState(null),
     [error, setError] = useState(""),
     [page, setPage] = useState(0),
+    [scope, setScope] = useState("all"),
     [filter, setFilter] = useState(-1);
   const [modal, setModal] = useState(null),
     [today, setToday] = useState(dateKey(new Date())),
@@ -249,15 +244,37 @@ function App() {
     queue = useRef(Promise.resolve());
   const show = (type, params = {}) => {
     setError("");
-    setModal({ type, ...params });
+    setModal((prev) => ({
+      type,
+      ...params,
+      detail:
+        params.detail ??
+        (params.doc && prev?.doc === params.doc ? prev.detail : undefined),
+    }));
   };
+  useEffect(() => {
+    if (modal?.type !== "read" || modal.detail) return;
+    const controller = new AbortController();
+    request("/documents/" + modal.doc, "GET", undefined, controller.signal)
+      .then((detail) => {
+        if (!controller.signal.aborted) setModal({ ...modal, detail });
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) {
+          setModal(null);
+          setError(e.message);
+        }
+      });
+    return () => controller.abort();
+  }, [modal]);
   const close = () => {
     setModal(null);
     setError("");
   };
-  const go = (next, category = -1) => {
+  const go = (next, category = -1, libraryScope = "all") => {
     close();
     setPage(next);
+    setScope(libraryScope);
     setFilter(category);
     document.body.classList.remove("menu");
     window.scrollTo(0, 0);
@@ -268,8 +285,11 @@ function App() {
     timer.current = setTimeout(() => setToast(""), 2500);
   }
   async function refresh() {
-    const snapshot = await request("/workspace");
-    setDb(snapshot);
+    const snapshot = await request("/workspace/overview");
+    setDb({
+      ...snapshot,
+      total: snapshot.stats.reduce((n, t) => n + t.count, 0),
+    });
     if (snapshot.topics)
       setFilter((id) => (snapshot.topics.some((t) => t.id === id) ? id : -1));
     setChat(
@@ -288,14 +308,20 @@ function App() {
         const result = await request(path, method, body);
         const match = path.match(/^\/documents\/(\d+)\/(notes|bookmark)$/);
         if (match) {
-          setDb((current) => ({
-            ...current,
-            docs: current.docs.map((doc) =>
-              doc.id === Number(match[1])
-                ? { ...doc, ...(result ?? body) }
-                : doc,
-            ),
-          }));
+          const patch = result ?? body;
+          setModal((current) =>
+            current?.detail?.id === Number(match[1])
+              ? { ...current, detail: { ...current.detail, ...patch } }
+              : current,
+          );
+          if (match[2] === "bookmark") await refresh();
+          else if (
+            Boolean(modal?.detail?.notes?.trim()) !==
+            Boolean(patch.notes?.trim())
+          )
+            await refresh().catch((e) =>
+              notify("笔记已保存，统计刷新失败：" + e.message),
+            );
         } else {
           await refresh();
         }
@@ -326,7 +352,7 @@ function App() {
     };
   }, []);
   async function ask(text) {
-    if (waiting || !text.trim() || !db.docs.length) return;
+    if (waiting || !text.trim() || !db.total) return;
     setChat((c) => [...c, { mine: true, text }]);
     setWaiting(true);
     try {
@@ -387,6 +413,7 @@ function App() {
         topics,
         topicList,
         topicMap,
+        scope,
         filter,
         setFilter,
         page,

@@ -31,6 +31,25 @@ class WorkspaceService {
                 store.reviews(),store.history(),topics);
     }
 
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Overview overview() {
+        var topics=store.topics();
+        return new Overview(store.profile(topics),topics,store.stats(),store.tasks(),store.reviews(),
+                store.history(),store.references(),store.suggestions(),knowledge.enabled());
+    }
+
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public DocumentPage documents(int page,int size,int cat,String scope,String sort,String query) {
+        if (page<1 || cat< -1 || !Set.of(4,12,24,48).contains(size)
+                || !Set.of("newest","minutes","recommended").contains(sort)
+                || query.length()>200 || query.indexOf(0)>=0)
+            throw new IllegalArgumentException("无效的分页或筛选参数");
+        return store.page(page,size,cat,scope,sort,query.strip());
+    }
+
+    @Transactional(readOnly=true)
+    public Document document(long id) { return store.document(id); }
+
     private String required(String s,int max) {
         if(s==null || s.isBlank() || s.strip().length()>max || s.indexOf(0)>=0)
             throw new IllegalArgumentException("必填内容不能为空，最多 "+max+" 个字符");

@@ -1,3 +1,4 @@
+import { Loading, Pagination, useDocuments } from "./Pagination";
 import { useState } from "react";
 import {
   Bookmark,
@@ -40,14 +41,20 @@ export function Meta({ doc: d }) {
   );
 }
 function Article({ doc: d }) {
-  const { show, star } = useApp();
+  const { show, star, scope } = useApp();
   return (
     <article className="article">
       <Art scene={d.cat} />
       <div className="copy">
         <Meta doc={d} />
         <h3>
-          <button onClick={() => show("read", { doc: d.id })}>{d.title}</button>
+          <button
+            onClick={() =>
+              show("read", { doc: d.id, openNotes: scope === "notes" })
+            }
+          >
+            {d.title}
+          </button>
         </h3>
         <p>{d.desc}</p>
       </div>
@@ -60,37 +67,54 @@ function Article({ doc: d }) {
     </article>
   );
 }
+const scopes = { all: "全部资料", notes: "有笔记", reviews: "有复习卡" };
+
 export function Feed() {
-  const { page, filter, setFilter, topicList, db, show, go } = useApp();
-  const [sort, setSort] = useState(false),
-    [offset, setOffset] = useState(0);
-  let list = db.docs.filter(
-    (x) => (filter === -1 || x.cat === filter) && (page !== 2 || x.saved),
+  const { page, filter, scope, setFilter, topicList, db, show, go } = useApp();
+  const [sort, setSort] = useState(false);
+  const result = useDocuments(
+    {
+      cat: filter,
+      scope: page === 2 ? "saved" : scope,
+      sort: sort ? "minutes" : page ? "newest" : "recommended",
+    },
+    db,
+    page ? 12 : 4,
   );
-  if (sort) list.sort((a, b) => a.min - b.min);
-  else if (page === 0) {
-    const finished = new Set(
-      db.tasks.filter((t) => t.completedOn).map((t) => t.doc),
-    );
-    const priority = (d) =>
-      d.score + (d.saved ? 6 : 0) - (finished.has(d.id) ? 45 : 0);
-    list.sort((a, b) => priority(b) - priority(a));
-  }
-  const shown = page
-    ? list
-    : list.slice(offset).concat(list.slice(0, offset)).slice(0, 4);
+  const { total = 0, items: shown = [] } = result.data ?? {};
   const Heading = page ? glyph[page] : Sparkles;
   return (
     <section className="feed">
       <div className="head">
-        <h2>
-          <Heading />
-          {page ? pages[page] + " · " + list.length : "推荐阅读"}
-        </h2>
-        {list.length <= 1 ? null : page === 0 && list.length > 4 ? (
+        {page === 1 ? (
+          <div className="libraryScopes" role="group" aria-label="资料筛选">
+            {Object.entries(scopes).map(([key, label]) => (
+              <button
+                key={key}
+                aria-pressed={scope === key}
+                onClick={() => go(1, filter, key)}
+              >
+                {label}
+                {scope === key && <span>{total}</span>}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <h2>
+            <Heading />
+            {page ? pages[page] + " · " + total : "推荐阅读"}
+          </h2>
+        )}
+        {total <= 1 ? null : page === 0 && total > 4 ? (
           <button
             className="small"
-            onClick={() => setOffset((offset + 4) % list.length)}
+            onClick={() =>
+              result.select(
+                result.data.page === result.data.pages
+                  ? 1
+                  : result.data.page + 1,
+              )
+            }
           >
             <RefreshCw />
             换一批
@@ -105,26 +129,42 @@ export function Feed() {
       <div className="filters">
         {[{ id: -1, name: "全部" }, ...topicList].map(({ id, name }) =>
           id === 4 &&
-          !db.docs.some((d) => d.cat === 4) &&
+          !db.stats.some((t) => t.cat === 4) &&
           filter !== 4 ? null : (
             <button
               key={id}
               className={filter === id ? "on" : ""}
-              onClick={() => {
-                setFilter(id);
-                setOffset(0);
-              }}
+              onClick={() => setFilter(id)}
             >
               {name}
             </button>
           ),
         )}
       </div>
-      {list.length ? (
+      {!result.data ? (
+        <Loading result={result} />
+      ) : total ? (
         <div className={"stack " + (page ? "library" : "")}>
           {shown.map((d) => (
             <Article key={d.id} doc={d} />
           ))}
+        </div>
+      ) : scope !== "all" ? (
+        <div className="panel welcome">
+          <Empty>
+            <h3>
+              {filter !== -1 && "这个主题下"}还没有
+              {scope === "notes" ? "笔记" : "复习卡"}
+            </h3>
+            <p>
+              {scope === "notes"
+                ? "在阅读页写下学习笔记后，资料会出现在这里。"
+                : "在阅读页制作复习卡后，资料会出现在这里。"}
+            </p>
+            <button className="plain" onClick={() => go(1)}>
+              查看全部资料
+            </button>
+          </Empty>
         </div>
       ) : (
         <div className="panel welcome">
@@ -150,7 +190,10 @@ export function Feed() {
           </Empty>
         </div>
       )}
-      {list.length > 0 && (
+      {page !== 0 && total > 0 && (
+        <Pagination result={result} onChange={() => window.scrollTo(0, 0)} />
+      )}
+      {total > 0 && (
         <p className="muted pad">匹配度根据标题和正文中的主题关键词估算</p>
       )}
     </section>
@@ -363,17 +406,8 @@ export function Planner() {
 }
 function TopicStats() {
   const { db, topicList, go } = useApp();
-  const byDoc = new Map(db.docs.map((doc) => [doc.id, doc.cat]));
-  const stats = new Map(
-    topicList.map((t) => [t.id, { ...t, count: 0, minutes: 0 }]),
-  );
-  for (const doc of db.docs) stats.get(doc.cat).count++;
-  for (const t of db.tasks) {
-    const row = stats.get(byDoc.get(t.doc));
-    if (t.completedOn && row) row.minutes += t.min;
-  }
-  const rows = Array.from(stats.values())
-    .filter((t) => t.count)
+  const rows = db.stats
+    .map((row) => ({ ...topicList.find((t) => t.id === row.cat), ...row }))
     .sort((a, b) => b.minutes - a.minutes || b.count - a.count);
   if (!rows.length) return null;
   return (
@@ -401,15 +435,15 @@ function TopicStats() {
 function Overview() {
   const { db, go } = useApp();
   const items = [
-    ["资料", db.docs.length, 1],
-    ["收藏", db.docs.filter((d) => d.saved).length, 2],
-    ["笔记", db.docs.filter((d) => d.notes.trim()).length, 1],
-    ["复习卡", db.reviews.length, 5],
+    ["资料", db.total, 1],
+    ["收藏", db.stats.reduce((n, t) => n + t.saved, 0), 2],
+    ["笔记", db.stats.reduce((n, t) => n + t.notes, 0), 1, "notes"],
+    ["复习卡", db.reviews.length, 1, "reviews"],
   ];
   return (
     <section className="panel counts" aria-label="知识统计">
-      {items.map(([label, count, page]) => (
-        <button key={label} onClick={() => go(page)}>
+      {items.map(([label, count, page, scope]) => (
+        <button key={label} onClick={() => go(page, -1, scope)}>
           <b>{count}</b>
           <span>{label}</span>
         </button>

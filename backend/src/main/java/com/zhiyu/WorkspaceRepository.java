@@ -82,6 +82,77 @@ class WorkspaceRepository {
         requireRow(db.update("delete from zhiyu.topic where id=?",id));
     }
 
+    // Match blank notes the same way in both counts and filtered pages.
+    private static final String HAS_NOTES =
+            "length(regexp_replace(d.notes, '^[\\s\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005"
+            + "\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+', '')) > 0";
+
+    List<TopicStats> stats() {
+        String sql = """
+                select d.topic_id, count(*), count(case when d.saved then 1 end),
+                       count(case when %s then 1 end), coalesce(sum(t.minutes),0)
+                from zhiyu.document d
+                left join (select document_id, sum(minutes) as minutes from zhiyu.task
+                           where completed_on is not null group by document_id) t on t.document_id=d.id
+                group by d.topic_id order by d.topic_id
+                """.formatted(HAS_NOTES);
+        return db.query(sql,(r,i)->new TopicStats(r.getInt(1),r.getLong(2),r.getLong(3),r.getLong(4),r.getLong(5)));
+    }
+
+    List<Link> references() {
+        return db.query("""
+                select id,title from zhiyu.document where id in
+                (select document_id from zhiyu.conversation order by id desc limit 100)
+                """,(r,i)->new Link(r.getLong(1),r.getString(2)));
+    }
+
+    List<Link> suggestions() {
+        return db.query("""
+                select id,title from zhiyu.document where body<>'' or notes<>'' order by id desc limit 3
+                """,(r,i)->new Link(r.getLong(1),r.getString(2)));
+    }
+
+    DocumentPage page(int requested,int size,int cat,String scope,String sort,String query) {
+        var args = new ArrayList<Object>();
+        String where = " from zhiyu.document d where " + switch (scope) {
+            case "all" -> "1=1";
+            case "saved" -> "d.saved";
+            case "notes" -> HAS_NOTES;
+            case "reviews" -> "exists (select 1 from zhiyu.review r where r.document_id=d.id)";
+            default -> throw new IllegalArgumentException("无效的资料范围");
+        };
+        if (cat>=0) {
+            where += " and d.topic_id=?";
+            args.add(cat);
+        }
+        if (!query.isEmpty()) {
+            where += """
+                     and lower(concat_ws(' ', d.title,d.summary,d.body,d.notes,
+                         (select name from zhiyu.topic where id=d.topic_id))) like lower(?) escape '!'
+                    """;
+            args.add("%"+query.replace("!","!!").replace("%","!%").replace("_","!_")+"%");
+        }
+        long total=db.queryForObject("select count(*)"+where,Long.class,args.toArray());
+        int pages=Math.max(1,Math.toIntExact((total+size-1)/size));
+        int page=Math.min(requested,pages);
+        String order=switch (sort) {
+            case "minutes" -> "d.minutes asc, d.id desc";
+            case "recommended" -> """
+                    (d.score + case when d.saved then 6 else 0 end -
+                     case when exists (select 1 from zhiyu.task t where t.document_id=d.id
+                                        and t.completed_on is not null) then 45 else 0 end) desc, d.id desc
+                    """;
+            default -> "d.id desc";
+        };
+        String sql="select d.id,d.topic_id,d.minutes,d.score,d.title,d.summary,d.saved"+where
+                +" order by "+order+" limit ? offset ?";
+        args.add(size);
+        args.add((long)(page-1)*size);
+        var items=db.query(sql,(r,i)->new DocumentSummary(r.getLong(1),r.getInt(2),r.getInt(3),
+                r.getInt(4),r.getString(5),r.getString(6),r.getBoolean(7)),args.toArray());
+        return new DocumentPage(items,total,page,size,pages);
+    }
+
     List<Document> documents() {
         return db.query("select * from zhiyu.document order by id desc",DOCUMENT);
     }

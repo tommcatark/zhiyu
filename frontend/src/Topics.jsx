@@ -19,7 +19,7 @@ export function TopicManager() {
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const editable = topicList.filter((t) => t.id !== 4);
-  const count = (id) => db.docs.filter((d) => d.cat === id).length;
+  const count = (id) => db.stats.find((t) => t.cat === id)?.count ?? 0;
   function back() {
     setDraft(null);
     setRemoving(false);
@@ -48,7 +48,7 @@ export function TopicManager() {
       <>
         <div className="between topicIntro">
           <span className="hint">
-            {editable.length} 个主题 · {db.docs.length} 篇资料
+            {editable.length} 个主题 · {db.total} 篇资料
           </span>
           <button
             className="primary"

@@ -1,3 +1,4 @@
+import { Loading, useRemote } from "./Pagination";
 import { useState } from "react";
 import { Brain, CalendarDays, Check, RotateCcw, BookOpen } from "lucide-react";
 import { useApp, Tag, Empty } from "./common";
@@ -8,7 +9,8 @@ export function ReviewCenter() {
   const due = db.reviews.filter((r) => r.due <= today);
   const later = db.reviews.filter((r) => r.due > today);
   const active = due[0],
-    doc = db.docs.find((d) => d.id === active?.doc);
+    detail = useRemote(active ? "/documents/" + active.doc : null, db),
+    doc = detail.data;
   function grade(remembered) {
     mutate("/reviews/" + doc.id, "PUT", { remembered }, () => {
       setVisible(null);
@@ -25,7 +27,9 @@ export function ReviewCenter() {
           </h2>
           <span className="badge">{due.length} 张待复习</span>
         </div>
-        {doc ? (
+        {active && !doc ? (
+          <Loading result={detail} />
+        ) : doc ? (
           <>
             <Tag cat={doc.cat} />
             <h3 className="pad">{active.question}</h3>

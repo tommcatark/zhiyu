@@ -148,6 +148,49 @@ class WorkspaceTest {
         assertEquals(profile,service.snapshot().profile());
     }
 
+    @Test void pagesUseFilteredTotalsAndFetchContentOnlyOnDemand() throws Exception {
+        var first=service.save(null,new Material("资料0","x".repeat(500)+"罕见片段","",0));
+        service.notes(first.id(),"测试%_笔记",0L);
+        service.bookmark(first.id(),true);
+        service.createReview(first.id(),new Question("如何复习"));
+        for(int i=1;i<=24;i++) {
+            var d=service.save(null,new Material("资料"+i,"文本","",i%2));
+            if(i==1)service.notes(d.id()," \n\t　",0L);
+        }
+        mvc.perform(get("/api/workspace/overview")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.docs").doesNotExist())
+                .andExpect(jsonPath("$.stats[0].count").value(13))
+                .andExpect(jsonPath("$.stats[0].notes").value(1))
+                .andExpect(jsonPath("$.stats[1].notes").value(0));
+        mvc.perform(get("/api/documents")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(25)).andExpect(jsonPath("$.pages").value(3))
+                .andExpect(jsonPath("$.items.length()").value(12))
+                .andExpect(jsonPath("$.items[0].title").value("资料24"))
+                .andExpect(jsonPath("$.items[0].body").doesNotExist())
+                .andExpect(jsonPath("$.items[0].notes").doesNotExist());
+        for(String scope:List.of("notes","reviews","saved")) {
+            var page=service.documents(2,12,0,scope,"newest","");
+            assertEquals(1,page.total());
+            assertEquals(first.id(),page.items().get(0).id());
+            assertEquals(0,service.documents(1,12,1,scope,"newest","").total());
+        }
+        assertEquals(1,service.documents(1,12,-1,"all","newest","%_").total());
+        assertEquals(1,service.documents(1,12,-1,"all","newest","罕见片段").total());
+        assertEquals(13,service.documents(1,12,-1,"all","newest","AI 应用").total());
+        assertEquals(4,service.documents(1,4,-1,"all","recommended","").items().size());
+        assertEquals(24,service.documents(1,24,-1,"all","minutes","").items().size());
+        assertEquals(25,service.documents(1,48,-1,"all","minutes","").items().size());
+        mvc.perform(get("/api/documents/"+first.id())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.notes").value("测试%_笔记"));
+        service.deleteDoc(first.id());
+        var page=service.documents(3,12,-1,"all","newest","");
+        assertEquals(2,page.page());
+        assertEquals(12,page.items().size());
+        mvc.perform(get("/api/documents/"+first.id())).andExpect(status().isNotFound());
+        for(String params:List.of("page=0","size=100","sort=random","scope=unknown","cat=-2"))
+            mvc.perform(get("/api/documents?"+params)).andExpect(status().isBadRequest());
+    }
+
     @Test void invalidRequests() throws Exception {
         mvc.perform(post("/api/documents").contentType("application/json")
                 .content("{\"title\":\"测试\",\"url\":\"file:///test\"}")).andExpect(status().isBadRequest());
