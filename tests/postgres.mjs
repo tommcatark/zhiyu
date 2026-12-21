@@ -110,6 +110,15 @@ try {
   );
   const id = result.find((r) => r.status === 200).data.id;
   const doc = "/documents/" + id;
+  const linked = { ...data, url: "https://example.org/a" };
+  const sameTitle = (await request("/documents", "POST", linked)).data;
+  const otherLink = (await request("/documents", "POST", { ...data, url: "https://example.org/b" })).data;
+  const sameLink = (await request("/documents", "POST", { ...linked, title: title + " 续" })).data;
+  const duplicate = { ...linked, title: title.toLowerCase(), url: " " + linked.url + " " };
+  const rejected = await request("/documents", "POST", duplicate, 409);
+  assert.equal(rejected.data.message, "已收录标题和链接都相同的资料");
+  await request("/documents/" + otherLink.id, "PUT", duplicate, 409);
+  for (const item of [sameTitle, otherLink, sameLink]) await request("/documents/" + item.id, "DELETE");
   const plan = { doc: id, title, date: "2026-12-15", min: 15 };
   const created = (await request("/tasks", "POST", plan)).data;
   await request("/tasks", "POST", plan, 409);

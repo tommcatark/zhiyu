@@ -10,13 +10,15 @@
 
 - V3 位于 `backend/src/main/java/db/migration/V3__custom_topics.java`。升级时扩展主题与资料外键为整数，移除原有主题编号范围限制，添加图标、颜色和从 5 开始的独立序列。既有资料、主题编号和名称保留。升级前建议备份数据库，重启新版后端运行迁移。
 
+- V4 使用标准化标题和链接的联合唯一约束。空链接视为相同。迁移保留已使用的动态主题编号，并避免序列分配已有编号。
+
 ## 表与关联
 
 | 表 | 主键及关键字段 | 约束与用途 |
 | --- | --- | --- |
 | profile | id、nickname | 单人工作区，id 固定为 1 |
 | topic | id、name、color、icon | 4 固定为其他资料，其余主题可增删改，删除时在同一事务中转移资料 |
-| document | id、topic_id、title、title_key、url、body、saved、notes、note_version | topic_id 关联主题。标准化标题及非空链接各自唯一。每篇资料只有一份当前笔记 |
+| document | id、topic_id、title、title_key、url、body、saved、notes、note_version | topic_id 关联主题。标题转为小写后与链接组合唯一。相同标题且都无链接也视为重复。每篇资料只有一份当前笔记 |
 | task | id、document_id、planned_on、minutes、completed_on | 可不关联资料。同一资料同一天至多一项计划。完成日期为空表示未完成 |
 | review | document_id、question、due_on、stage、last_reviewed | 一篇资料最多一张复习卡。评分时对该行加锁，阻止同一天重复推进 |
 | conversation | id、question、answer、source、document_id、asked_at | 未命中时资料引用可为空。页面展示最近 100 条，清空操作覆盖全部历史 |

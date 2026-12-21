@@ -105,9 +105,22 @@ class WorkspaceTest {
         assertThrows(IllegalArgumentException.class,()->service.saveTopic(null,new TopicInput("新主题","red","book")));
     }
 
-    @Test void duplicateTitle(){
+    @Test void sameTitleWithoutLinksStillConflicts(){
         create();
         assertThrows(IllegalStateException.class,()->service.save(null,new Material("java 线程池","","",-1)));
+    }
+
+    @Test void onlyMatchingTitleAndLinkConflict() {
+        String url = "https://example.com/a";
+        create();
+        var first = service.save(null,new Material("Java 线程池","正文",url,-1));
+        var second = service.save(null,new Material("java 线程池","正文","https://example.com/b",-1));
+        service.save(null,new Material("另一篇","正文",url,-1));
+        assertEquals(4,service.snapshot().docs().size());
+        var duplicate = new Material("JAVA 线程池","新内容"," " + url + " ",-1);
+        assertEquals(first.id(),service.save(first.id(),duplicate).id());
+        assertThrows(IllegalStateException.class,()->service.save(second.id(),duplicate));
+        assertThrows(IllegalStateException.class,()->service.save(null,duplicate));
     }
 
     @Test void deletingDocumentCascades(){

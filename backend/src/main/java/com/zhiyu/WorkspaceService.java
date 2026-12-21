@@ -81,7 +81,7 @@ class WorkspaceService {
         var material=new Material(title,body,url,cat);
         var result=knowledge.classify(material,topics);
         try {return store.write(id,result);}
-        catch(DuplicateKeyException e){throw new IllegalStateException("已收录相同标题或链接");}
+        catch(DuplicateKeyException e){throw new IllegalStateException("已收录标题和链接都相同的资料");}
     }
 
     public void bookmark(long id, Boolean saved){store.bookmark(id,selected(saved));}

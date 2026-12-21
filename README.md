@@ -88,7 +88,7 @@ java -jar backend/target/zhiyu.jar
 
 [数据库设计和升级](docs/database.md) · [HTTP 接口说明](docs/api.md) · [验收结果](docs/acceptance.md)
 
-工作区使用 profile、topic、document、task、review、conversation 六张业务表。删除资料会同时删除关联任务、笔记、复习卡和相关问答。资料标题、非空链接和资料当天计划均有唯一约束。复习评分在事务中锁定对应卡片，防止并发重复推进。
+工作区使用 profile、topic、document、task、review、conversation 六张业务表。删除资料会同时删除关联任务、笔记、复习卡和相关问答。资料仅在标题和链接都相同时判重。标题忽略大小写，未填链接的同名资料也会判重。每篇资料每天只能安排一次计划。复习评分在事务中锁定对应卡片，防止并发重复推进。
 
 | 路径 | 用途 |
 | --- | --- |
