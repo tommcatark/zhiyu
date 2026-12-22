@@ -29,6 +29,7 @@ public final class V4__document_title_url extends BaseJavaMigration {
         }
         try (var statement = db.createStatement()) {
             boolean postgres = db.getMetaData().getDatabaseProductName().equals("PostgreSQL");
+            boolean reuseIndex = false;
             if (postgres) statement.execute("SET LOCAL lock_timeout = '5s'");
             if (postgres) {
                 // Older local builds already created the joint constraint and may have used topic 5.
@@ -55,8 +56,30 @@ public final class V4__document_title_url extends BaseJavaMigration {
                         return;
                     }
                 }
+                // Some installations have only the standalone index, not a pg_constraint row.
+                if (db.getMetaData().getDatabaseMajorVersion() >= 15) {
+                    try (var rows = statement.executeQuery("""
+                            SELECT indisunique AND indisvalid AND indisready AND indnullsnotdistinct
+                                   AND indrelid = 'zhiyu.document'::regclass AND indpred IS NULL
+                                   AND indnkeyatts = 2 AND indnatts = 2
+                                   AND pg_get_indexdef(indexrelid, 1, false) = 'title_key'
+                                   AND pg_get_indexdef(indexrelid, 2, false) = 'url'
+                            FROM pg_index WHERE indexrelid = to_regclass('zhiyu.document_title_key_url_key')
+                            """)) {
+                        if (rows.next()) {
+                            if (!rows.getBoolean(1))
+                                throw new SQLException("Incompatible index zhiyu.document_title_key_url_key");
+                            reuseIndex = true;
+                        }
+                    }
+                }
             }
-            if (postgres && db.getMetaData().getDatabaseMajorVersion() < 15) {
+            if (reuseIndex) {
+                statement.execute("""
+                        ALTER TABLE zhiyu.document ADD CONSTRAINT document_title_key_url_key
+                        UNIQUE USING INDEX document_title_key_url_key
+                        """);
+            } else if (postgres && db.getMetaData().getDatabaseMajorVersion() < 15) {
                 statement.execute("ALTER TABLE zhiyu.document ADD CONSTRAINT document_title_key_url_key UNIQUE (title_key, url)");
                 statement.execute("CREATE UNIQUE INDEX document_without_url ON zhiyu.document (title_key) WHERE url IS NULL");
             } else {
