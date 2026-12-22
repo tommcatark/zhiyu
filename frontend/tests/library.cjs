@@ -238,7 +238,98 @@ test("首页统计按笔记、复习卡筛选知识库", async (t) => {
     .getByText("共 48 条", { exact: false })
     .waitFor();
   // 删除末页最后一条后，等列表回到有效页再核对数量。
-  await page.locator(".library .article").nth(47).waitFor({ state: "attached" });
+  await page
+    .locator(".library .article")
+    .nth(47)
+    .waitFor({ state: "attached" });
   assert.equal(await page.locator(".library .article").count(), 48);
   assert.equal(await page.locator(".pageNumbers").count(), 0);
+});
+
+test("按计划日期切换、跨年、新建和改期", async (t) => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || undefined,
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ timezoneId: "Asia/Shanghai" });
+  page.setDefaultTimeout(5000);
+  await page.clock.setFixedTime(new Date("2026-12-31T01:00:00+08:00"));
+  const tasks = ["2026-12-30", "2026-12-31", "2027-01-01"].map((date, i) => ({
+    id: i + 1,
+    title: ["昨日任务", "今日任务", "明日任务"][i],
+    date,
+    min: 20,
+    completedOn: i === 1 ? date : null,
+  }));
+  await page.route("**/*", (route) => {
+    const req = route.request(),
+      url = new URL(req.url()).pathname;
+    if (url === "/api/workspace/overview")
+      return route.fulfill({
+        json: {
+          profile: { name: "测试" },
+          tasks,
+          topics: [],
+          stats: [],
+          history: [],
+          reviews: [],
+          references: [],
+          suggestions: [],
+        },
+      });
+    if (url === "/api/documents")
+      return route.fulfill({
+        json: { items: [], total: 0, page: 1, pages: 1, size: 4 },
+      });
+    if (url === "/api/tasks" || url === "/api/tasks/4") {
+      const task = { id: 4, ...req.postDataJSON() };
+      tasks[3] = task;
+      return route.fulfill({ json: task });
+    }
+    if (url === "/" || /^\/assets\/[\w.-]+$/.test(url))
+      return route.fulfill({
+        path: path.join(__dirname, "../dist", url === "/" ? "index.html" : url),
+      });
+    return route.abort();
+  });
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const date = page.getByLabel("查看日期");
+  const names = () => page.locator(".taskText > span").allTextContents();
+  await page.goto("http://127.0.0.1/");
+  await click("学习计划");
+  assert.equal((await names()).length, 3);
+  await click("今天");
+  assert.deepEqual(await names(), ["今日任务"]);
+  await page.getByText("1 / 1 已完成").waitFor();
+  await click("前一天");
+  assert.deepEqual(await names(), ["昨日任务"]);
+  await click("2026-12-31，1 项任务");
+  await click("后一天");
+  assert.equal(await date.inputValue(), "2027-01-01");
+  assert.deepEqual(await names(), ["明日任务"]);
+  await date.fill("2028-03-01");
+  await click("前一天");
+  assert.equal(await date.inputValue(), "2028-02-29");
+  await page.locator(".plan-empty").waitFor();
+  await click("添加任务");
+  assert.equal(await page.inputValue("[name=date]"), "2028-02-29");
+  await page.fill("[name=title]", "闰日任务");
+  await click("加入计划");
+  await page.locator(".taskText").waitFor();
+  assert.deepEqual(await names(), ["闰日任务"]);
+  await click("编辑任务");
+  await page.fill("[name=date]", "2028-03-02");
+  await click("保存");
+  await page.locator("dialog").waitFor({ state: "detached" });
+  assert.equal(await date.inputValue(), "2028-03-02");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await click("今天");
+  assert.deepEqual(await names(), ["今日任务"]);
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    320,
+  );
+  await click("全部日期");
+  assert.equal((await names()).length, 4);
 });

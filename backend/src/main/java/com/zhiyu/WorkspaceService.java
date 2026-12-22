@@ -97,8 +97,11 @@ class WorkspaceService {
         String title=required(input.title(),90);
         if(input.date()==null || input.min()<1 || input.min()>720)
             throw new IllegalArgumentException("请选择日期和 1 到 720 分钟的时长");
+        String content=input.content();
+        if(content!=null && (content.length()>8000 || content.indexOf(0)>=0))
+            throw new IllegalArgumentException("学习内容最多 8000 个字符，不能包含空字符");
         if(input.doc()!=null) store.requireDocument(input.doc());
-        try {return store.savePlan(id,new Plan(title,input.doc(),input.date(),input.min()));}
+        try {return store.savePlan(id,new Plan(title,input.doc(),input.date(),input.min(),content));}
         catch(DuplicateKeyException e){throw new IllegalStateException("该资料已在当天的学习计划中");}
     }
     public void complete(long id,Boolean done){store.complete(id,selected(done),LocalDate.now(clock));}

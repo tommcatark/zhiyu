@@ -16,8 +16,8 @@
 | PUT /documents/{id}/notes | notes、noteVersion | notes 和递增后的 noteVersion |
 | PUT /documents/{id}/bookmark | saved 布尔值 | 更新收藏状态 |
 | DELETE /documents/{id} | 无 | 删除资料及其关联记录 |
-| POST /tasks | title、doc、date、min | 创建的计划，doc 可为空 |
-| PUT /tasks/{id} | 同上 | 更新后的计划 |
+| POST /tasks | title、doc、date、min、content | doc 可为空。content 为选填纯文本，最多 8000 字符，保留换行。返回任务含 content 和关联资料标题 docTitle |
+| PUT /tasks/{id} | 同上 | content 省略或传 null 时保留原文，传空字符串清空。doc 传 null 可取消关联 |
 | PUT /tasks/{id}/completion | done 布尔值 | 完成或撤销 |
 | DELETE /tasks/{id} | 无 | 移除计划 |
 | PUT /profile | name | 昵称最多 8 字。兼容同数量的旧版 topics 名称数组 |

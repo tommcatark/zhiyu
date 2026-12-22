@@ -18,8 +18,9 @@ final class Models {
     record Material(String title, String body, String url, Integer cat) {}
     record Mark(Boolean saved) {}
     record Notes(String notes, Long noteVersion) {}
-    record Task(long id, String title, Long doc, LocalDate date, int min, LocalDate completedOn) {}
-    record Plan(String title, Long doc, LocalDate date, int min) {}
+    record Task(long id, String title, Long doc, LocalDate date, int min, LocalDate completedOn,
+                String content, String docTitle) {}
+    record Plan(String title, Long doc, LocalDate date, int min, String content) {}
     record Completion(Boolean done) {}
     record Profile(String name, List<String> topics) {}
     record Topic(int id, String name, String color, String icon) {}

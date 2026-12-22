@@ -6,6 +6,8 @@ import {
   Sparkles,
   RefreshCw,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   Play,
   Plus,
   Activity,
@@ -263,8 +265,15 @@ export function Tasks({ items, edit = false }) {
       >
         {t.completedOn && <Check />}
       </button>
-      <button className="taskText" onClick={() => start(t)}>
-        {t.title}
+      <button
+        className="taskText"
+        aria-label={t.title}
+        onClick={() => start(t)}
+      >
+        <span>{t.title}</span>
+        {t.content?.trim() && (
+          <small>{t.content.trim().replace(/\s+/g, " ").slice(0, 80)}</small>
+        )}
       </button>
       <small>{t.min} 分钟</small>
       {edit && (
@@ -277,27 +286,31 @@ export function Tasks({ items, edit = false }) {
     </div>
   ));
 }
-function Plan({ full = false }) {
-  const { daily, go, show } = useApp();
-  const n = daily.filter((t) => t.completedOn).length;
+function Plan({ full = false, items, date }) {
+  const { daily, today, go, show } = useApp();
+  const tasks = items ?? daily;
+  const n = tasks.filter((t) => t.completedOn).length;
   return (
     <section className="panel">
       <div className="head">
         <h2>
           <ListChecks />
-          今日计划
+          {date && date !== today ? date + " 的计划" : "今日计划"}
         </h2>
         <span className="badge">
-          {n} / {daily.length} 已完成
+          {n} / {tasks.length} 已完成
         </span>
       </div>
       <div className="progress">
         <div
-          style={{ width: (daily.length ? (100 * n) / daily.length : 0) + "%" }}
+          style={{ width: (tasks.length ? (100 * n) / tasks.length : 0) + "%" }}
         />
       </div>
-      <Tasks items={daily} edit={full} />
-      {full || !daily.length ? (
+      {full && !tasks.length && (
+        <p className="plan-empty">这一天还没有学习任务</p>
+      )}
+      <Tasks items={tasks} edit={full} />
+      {full || !tasks.length ? (
         <button className="plain more" onClick={() => show("task")}>
           <Plus />
           添加任务
@@ -379,23 +392,103 @@ function Heat() {
     </section>
   );
 }
+function shiftDay(key, offset) {
+  // 按本地日历加减天数，避免 UTC 日期和本地日期不一致。
+  const day = new Date(key + "T12:00:00");
+  day.setDate(day.getDate() + offset);
+  return dateKey(day);
+}
+
+function TaskCalendar({ groups }) {
+  const { today, planDate, setPlanDate } = useApp();
+  const anchor = planDate || today;
+  const weekday = new Date(anchor + "T12:00:00").getDay();
+  const monday = shiftDay(anchor, -((weekday + 6) % 7));
+  return (
+    <section className="panel task-calendar" aria-label="任务日历">
+      <div className="date-toolbar">
+        <div className="date-step">
+          <button
+            aria-label="前一天"
+            title="前一天"
+            onClick={() => setPlanDate(shiftDay(anchor, -1))}
+          >
+            <ChevronLeft />
+          </button>
+          <input
+            type="date"
+            aria-label="查看日期"
+            value={planDate}
+            onChange={(e) => setPlanDate(e.target.value)}
+          />
+          <button
+            aria-label="后一天"
+            title="后一天"
+            onClick={() => setPlanDate(shiftDay(anchor, 1))}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+        <div className="date-modes">
+          <button
+            aria-pressed={planDate === today}
+            onClick={() => setPlanDate(today)}
+          >
+            今天
+          </button>
+          <button aria-pressed={!planDate} onClick={() => setPlanDate("")}>
+            全部日期
+          </button>
+        </div>
+      </div>
+      <div className="week-days">
+        {Array.from("一二三四五六日", (name, i) => {
+          const day = shiftDay(monday, i);
+          const count = groups.get(day)?.length ?? 0;
+          return (
+            <button
+              key={day}
+              aria-current={day === today ? "date" : undefined}
+              aria-pressed={day === planDate}
+              aria-label={day + "，" + count + " 项任务"}
+              onClick={() => setPlanDate(day)}
+            >
+              <span>{day === today ? "今天" : "周" + name}</span>
+              <strong>{Number(day.slice(-2))}</strong>
+              <small>{count ? count + " 项" : "—"}</small>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function Planner() {
-  const { today, db } = useApp();
-  const dates = [...new Set(db.tasks.map((t) => t.date))]
-    .filter((d) => d !== today)
-    .sort();
+  const { today, db, planDate } = useApp();
+  const groups = new Map();
+  for (const t of db.tasks) {
+    if (!groups.has(t.date)) groups.set(t.date, []);
+    groups.get(t.date).push(t);
+  }
+  const selected = planDate || today;
   return (
     <div className="columns">
-      <div className="stack">
-        <Plan full />
-        {dates.map((d) => (
-          <section className="panel" key={d}>
-            <h2>
-              {d} · {d > today ? "待学习" : "往日计划"}
-            </h2>
-            <Tasks items={db.tasks.filter((t) => t.date === d)} edit />
-          </section>
-        ))}
+      <div className="stack plan-days">
+        <TaskCalendar groups={groups} />
+        <Plan full items={groups.get(selected) ?? []} date={selected} />
+        {!planDate &&
+          [...groups.keys()]
+            .filter((d) => d !== today)
+            .sort()
+            .map((d) => (
+              <section className="panel" key={d}>
+                <h2>
+                  {d} · {d > today ? "待学习" : "往日计划"}
+                </h2>
+                <Tasks items={groups.get(d)} edit />
+              </section>
+            ))}
       </div>
       <div className="stack">
         <Heat />

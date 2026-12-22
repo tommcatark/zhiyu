@@ -37,7 +37,7 @@ class ArchiveStarter {
                        AND (SELECT count(*) FROM zhiyu.task t JOIN zhiyu.document d ON d.id=t.document_id
                          WHERE (t.id,t.document_id,t.title) IN
                            ((1,7,'复习 MySQL 索引'),(2,12,'Spring AI 知识库实战'),(3,10,'滑动窗口专项练习'))
-                         AND t.completed_on IS NULL AND t.minutes=d.minutes
+                         AND coalesce(to_jsonb(t)->>'content','')='' AND t.completed_on IS NULL AND t.minutes=d.minutes
                          AND t.planned_on=(d.created_at AT TIME ZONE 'Asia/Shanghai')::date)=3
                     """)) {
                     check.setString(1,fixture);

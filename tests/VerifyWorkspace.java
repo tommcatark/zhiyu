@@ -19,6 +19,7 @@ class VerifyWorkspace {
                 'body',body,'notes',notes,'noteVersion',note_version,'saved',saved,'tip',advice,'score',score)
                 ORDER BY id DESC) FROM zhiyu.document),'[]'::jsonb)
               AND j->'tasks' = COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'title',title,
+                'content',content,'docTitle',(select title from zhiyu.document where id=task.document_id),
                 'doc',document_id,'min',minutes,'date',planned_on,'completedOn',completed_on)
                 ORDER BY planned_on,id) FROM zhiyu.task),'[]'::jsonb)
               AND j->'reviews' = COALESCE((SELECT jsonb_agg(jsonb_build_object('doc',document_id,

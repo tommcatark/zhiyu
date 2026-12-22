@@ -336,12 +336,13 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
     }
     action();
   }
+  const back = () => (t ? show("taskDetail", { task: t.id }) : close());
   function escape(e) {
     e.preventDefault();
     if (formatting) setFormatting(false);
     else if (narrow && panel) setSide(null);
     else if (focus) setFocus(false);
-    else leave(close);
+    else leave(back);
   }
   return (
     <dialog
@@ -364,7 +365,7 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
           className="read-back"
           aria-label="返回"
           title="返回"
-          onClick={() => leave(close)}
+          onClick={() => leave(back)}
         >
           <ArrowLeft />
           <span>返回</span>

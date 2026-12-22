@@ -81,7 +81,7 @@ class WorkspaceTest {
         assertEquals(raw,doc.body());
         service.notes(doc.id(),"保留笔记",0L);
         service.bookmark(doc.id(),true);
-        service.savePlan(null,new Plan("拍照",doc.id(),LocalDate.now(),20));
+        service.savePlan(null,new Plan("拍照",doc.id(),LocalDate.now(),20,null));
         service.saveTopic(topic.id(),new TopicInput("人像","#333333","pen"));
         assertEquals(topic.id(),service.snapshot().docs().get(0).cat());
         service.deleteTopic(topic.id());
@@ -125,7 +125,7 @@ class WorkspaceTest {
 
     @Test void deletingDocumentCascades(){
         long id=create().id();
-        service.savePlan(null,new Plan("今日",id,LocalDate.now(),20));
+        service.savePlan(null,new Plan("今日",id,LocalDate.now(),20,null));
         service.createReview(id,new Question("解释原理"));
         service.deleteDoc(id);
         var all=service.snapshot();
@@ -133,7 +133,7 @@ class WorkspaceTest {
     }
 
     @Test void taskCompletionAndUndo(){
-        var t=service.savePlan(null,new Plan("复习",null,LocalDate.now(),30));
+        var t=service.savePlan(null,new Plan("复习",null,LocalDate.now(),30,null));
         service.complete(t.id(),true);
         assertNotNull(service.snapshot().tasks().get(0).completedOn());
         service.complete(t.id(),false);
@@ -141,15 +141,40 @@ class WorkspaceTest {
     }
 
     @Test void duplicatePlan(){
-        var task=new Plan("复习",create().id(),LocalDate.now(),10);
+        var task=new Plan("复习",create().id(),LocalDate.now(),10,null);
         service.savePlan(null,task);
         assertThrows(IllegalStateException.class,()->service.savePlan(null,task));
     }
 
     @Test void unknownDocumentCannotBeScheduledOrReviewed() {
-        var plan=new Plan("学习",999999L,LocalDate.now(),20);
+        var plan=new Plan("学习",999999L,LocalDate.now(),20,null);
         assertThrows(java.util.NoSuchElementException.class,()->service.savePlan(null,plan));
         assertThrows(java.util.NoSuchElementException.class,()->service.createReview(999999L,new Question("问题")));
+    }
+
+    @Test void taskContentCanBeEditedPreservedAndCleared() {
+        var doc=create();
+        var today=LocalDate.now();
+        var t=service.savePlan(null,new Plan("练习",null,today,30,null));
+        assertEquals("",t.content());
+        assertNull(t.docTitle());
+        String text="先读资料\n再练习";
+        var linked=service.savePlan(t.id(),new Plan("学习",doc.id(),today,60,text));
+        assertEquals(doc.title(),linked.docTitle());
+        assertEquals(text,service.overview().tasks().get(0).content());
+        service.complete(t.id(),true);
+        var legacy=service.savePlan(t.id(),new Plan("改名",doc.id(),today,45,null));
+        assertEquals(text,legacy.content());
+        assertNotNull(legacy.completedOn());
+        var cleared=service.savePlan(t.id(),new Plan("独立",null,today,45,""));
+        assertNull(cleared.doc());
+        assertEquals("",cleared.content());
+    }
+
+    @Test void invalidTaskContentIsRejected() {
+        for (var value : List.of("a".repeat(8001),"a\0b"))
+            assertThrows(IllegalArgumentException.class,()->service.savePlan(null,
+                    new Plan("练习",null,LocalDate.now(),30,value)));
     }
 
     @Test void reviewIsScheduledOnce(){

@@ -51,7 +51,7 @@ export function Loading({ result }) {
   return result.error ? (
     <div role="alert" className="hint pad">
       {result.error}{" "}
-      <button className="plain" onClick={result.retry}>
+      <button type="button" className="plain" onClick={result.retry}>
         重试
       </button>
     </div>

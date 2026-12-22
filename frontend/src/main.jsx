@@ -231,6 +231,7 @@ function Chat() {
 function App() {
   const [db, setDb] = useState(null),
     [error, setError] = useState(""),
+    [planDate, setPlanDate] = useState(""),
     [page, setPage] = useState(0),
     [scope, setScope] = useState("all"),
     [filter, setFilter] = useState(-1);
@@ -273,6 +274,7 @@ function App() {
   const go = (next, category = -1, libraryScope = "all") => {
     close();
     setPage(next);
+    setPlanDate("");
     setScope(libraryScope);
     setFilter(category);
     document.body.classList.remove("menu");
@@ -379,8 +381,7 @@ function App() {
         )}
       </div>
     );
-  const start = (t) =>
-    show(t.doc ? "read" : "task", { task: t.id, doc: t.doc });
+  const start = (t) => show("taskDetail", { task: t.id });
   const toggle = (t) =>
     mutate(
       "/tasks/" + t.id + "/completion",
@@ -413,6 +414,8 @@ function App() {
         modal,
         close,
         daily,
+        planDate,
+        setPlanDate,
         today,
         start,
         toggle,

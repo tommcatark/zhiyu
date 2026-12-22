@@ -1,6 +1,15 @@
 import { Loading, Pagination, useDocuments } from "./Pagination";
 import { useState, useRef, useEffect } from "react";
-import { X, ChevronDown, Check, RotateCcw } from "lucide-react";
+import {
+  X,
+  ChevronDown,
+  Check,
+  RotateCcw,
+  CalendarDays,
+  Clock3,
+  BookOpen,
+  ChevronRight,
+} from "lucide-react";
 import { useApp, IconButton, Tag, Empty, request } from "./common";
 import { Tasks } from "./Dashboard";
 import { Reader } from "./Reader";
@@ -184,16 +193,155 @@ function Add({ doc }) {
     </EntryForm>
   );
 }
+function MaterialPicker({ select }) {
+  const { db } = useApp();
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(q.trim()), 200);
+    return () => clearTimeout(timer);
+  }, [q]);
+  const result = useDocuments({ q: query }, db, 4);
+  const page = result.data;
+  return (
+    <div className="task-picker">
+      <input
+        autoFocus
+        type="search"
+        placeholder="搜索知识库"
+        maxLength={200}
+        aria-label="搜索关联资料"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.preventDefault();
+        }}
+      />
+      {q.trim() !== query ? (
+        <p className="hint">正在搜索…</p>
+      ) : !page ? (
+        <Loading result={result} />
+      ) : (
+        <>
+          {page.items.length === 0 && <p className="hint">没有匹配的资料</p>}
+          {page.items.map((doc) => (
+            <button
+              className="task-option"
+              type="button"
+              key={doc.id}
+              onClick={() => select(doc)}
+            >
+              <Tag cat={doc.cat} />
+              <span>{doc.title}</span>
+            </button>
+          ))}
+          {page.pages > 1 && (
+            <div className="task-pages">
+              <button
+                type="button"
+                disabled={page.page === 1}
+                onClick={() => result.select(page.page - 1)}
+              >
+                上一页
+              </button>
+              {page.page} / {page.pages}
+              <button
+                type="button"
+                disabled={page.page === page.pages}
+                onClick={() => result.select(page.page + 1)}
+              >
+                下一页
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function TaskDetail({ task: t }) {
+  const { show, toggle } = useApp();
+  return (
+    <div className="task-detail">
+      <div className="task-meta">
+        <span>
+          <CalendarDays />
+          {t.date}
+        </span>
+        <span>
+          <Clock3 />
+          {t.min} 分钟
+        </span>
+        <span className="badge">{t.completedOn ? "已完成" : "待完成"}</span>
+      </div>
+      <h3>学习内容</h3>
+      {t.content?.trim() ? (
+        <p className="task-content" tabIndex={0}>
+          {t.content}
+        </p>
+      ) : (
+        <p className="hint">暂无学习内容，可在编辑任务时补充。</p>
+      )}
+      {t.doc != null && (
+        <>
+          <h3>关联资料</h3>
+          <button
+            className="task-link"
+            onClick={() => show("read", { task: t.id, doc: t.doc })}
+          >
+            <BookOpen />
+            <span>{t.docTitle}</span>去学习
+            <ChevronRight />
+          </button>
+        </>
+      )}
+      <div className="actions">
+        <button
+          className="danger"
+          onClick={() => show("delTask", { task: t.id })}
+        >
+          删除任务
+        </button>
+        <button
+          className="outline"
+          onClick={() => show("task", { task: t.id })}
+        >
+          编辑任务
+        </button>
+        <button className="primary" onClick={() => toggle(t)}>
+          {t.completedOn ? <RotateCcw /> : <Check />}
+          {t.completedOn ? "撤销完成" : "完成学习"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function TaskForm({ task: t, doc: d }) {
-  const { mutate, close, show, today, toggle, notify, topicMap, filter } =
-    useApp();
+  const {
+    mutate,
+    close,
+    show,
+    today,
+    planDate,
+    setPlanDate,
+    toggle,
+    notify,
+    topicMap,
+    filter,
+  } = useApp();
+  const [linked, setLinked] = useState(
+    t?.doc != null ? { id: t.doc, title: t.docTitle } : d,
+  );
+  const [choosing, setChoosing] = useState(false);
   const [title, setTitle] = useState(t?.title ?? d?.title ?? "");
   // 已保存或手动填写的时长始终优先，只有新任务的默认值随标题变化。
   const [minutes, setMinutes] = useState(t?.min);
   const algorithmPractice =
-    topicMap[d?.cat ?? filter]?.name === "算法刷题" ||
+    topicMap[linked?.cat ?? filter]?.name === "算法刷题" ||
     /算法刷题|算法题|刷算法|力扣|leetcode/i.test(title.replace(/\s+/g, ""));
-  const defaultMinutes = algorithmPractice ? 60 : (d?.min ?? 20);
+  const defaultMinutes = algorithmPractice ? 60 : (linked?.min ?? 20);
   return (
     <EntryForm
       label={t ? "保存" : "加入计划"}
@@ -201,9 +349,10 @@ function TaskForm({ task: t, doc: d }) {
         mutate(
           t ? "/tasks/" + t.id : "/tasks",
           t ? "PUT" : "POST",
-          { ...v, min: Number(v.min), doc: t?.doc ?? d?.id ?? null },
+          { ...v, min: Number(v.min), doc: linked?.id ?? null },
           () => {
             close();
+            if (planDate) setPlanDate(v.date);
             notify(t ? "计划已更新" : "已加入学习计划");
           },
         )
@@ -230,6 +379,47 @@ function TaskForm({ task: t, doc: d }) {
           onChange={(event) => setTitle(event.target.value)}
         />
       </label>
+      <label>
+        学习内容（选填）
+        <textarea
+          name="content"
+          maxLength={8000}
+          rows={4}
+          defaultValue={t?.content ?? ""}
+          placeholder="写下这次要学的知识点、练习或目标，可分行填写"
+        />
+      </label>
+      <div className="task-material">
+        <div className="between">
+          <span>关联资料（选填）</span>
+          <button
+            type="button"
+            className="plain"
+            aria-expanded={choosing}
+            onClick={() => setChoosing(!choosing)}
+          >
+            {choosing ? "收起" : linked ? "更换资料" : "选择资料"}
+          </button>
+        </div>
+        {linked && (
+          <div className="task-link">
+            <BookOpen />
+            <span>{linked.title}</span>
+            <button type="button" onClick={() => setLinked(null)}>
+              取消关联
+            </button>
+          </div>
+        )}
+        {choosing && (
+          <MaterialPicker
+            select={(doc) => {
+              setLinked(doc);
+              setChoosing(false);
+              if (!title.trim()) setTitle(doc.title);
+            }}
+          />
+        )}
+      </div>
       <div className="row">
         <label style={{ flex: 1, minWidth: 0 }}>
           计划日期
@@ -237,7 +427,7 @@ function TaskForm({ task: t, doc: d }) {
             type="date"
             name="date"
             required
-            defaultValue={t?.date || today}
+            defaultValue={t?.date || planDate || today}
           />
         </label>
         <label style={{ width: "39%" }}>
@@ -268,15 +458,10 @@ function Profile() {
   return (
     <EntryForm
       submit={(v) =>
-        mutate(
-          "/profile",
-          "PUT",
-          { name: v.name },
-          () => {
-            close();
-            notify("设置已保存");
-          },
-        )
+        mutate("/profile", "PUT", { name: v.name }, () => {
+          close();
+          notify("设置已保存");
+        })
       }
     >
       <label>
@@ -342,6 +527,7 @@ export function Dialogs() {
     bell: "今日提醒",
     search: "搜索知识库",
     read: "正在加载资料…",
+    taskDetail: t?.title,
     task: t ? "编辑任务" : "添加学习任务",
     delDoc: "删除这篇资料？",
     delTask: "删除这项学习任务？",
@@ -404,6 +590,7 @@ export function Dialogs() {
             </p>
           </EntryForm>
         )}
+        {x === "taskDetail" && t && <TaskDetail task={t} />}
         {x === "task" && <TaskForm task={t} doc={d} />}
         {x === "bell" &&
           (pending.length ? (
@@ -418,14 +605,18 @@ export function Dialogs() {
             label="确认删除"
             submit={() =>
               mutate(
-                d ? "/documents/" + d.id : "/tasks/" + t.id,
+                x === "delDoc" ? "/documents/" + d.id : "/tasks/" + t.id,
                 "DELETE",
                 undefined,
                 close,
               )
             }
           >
-            <p>{d ? "将同时删除关联的笔记、计划、复习卡和问答。" : t?.title}</p>
+            <p>
+              {x === "delDoc"
+                ? "将同时删除关联的笔记、计划、复习卡和问答。"
+                : t?.title}
+            </p>
           </EntryForm>
         )}
         {error && (

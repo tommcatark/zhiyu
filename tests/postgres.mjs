@@ -121,6 +121,13 @@ try {
   for (const item of [sameTitle, otherLink, sameLink]) await request("/documents/" + item.id, "DELETE");
   const plan = { doc: id, title, date: "2026-12-15", min: 15 };
   const created = (await request("/tasks", "POST", plan)).data;
+  assert.equal(created.content,"");
+  assert.equal(created.docTitle,title);
+  const taskBody="学习原理\n练习 SQL";
+  const path="/tasks/"+created.id;
+  await request(path,"PUT",{...plan,content:"长".repeat(8001)},400);
+  assert.equal((await request(path,"PUT",{...plan,content:taskBody})).data.content,taskBody);
+  assert.equal((await request(path,"PUT",plan)).data.content,taskBody);
   await request("/tasks", "POST", plan, 409);
   await request("/tasks/" + created.id + "/completion", "PUT", { done: true });
   await request(doc + "/bookmark", "PUT", { saved: true });
@@ -151,6 +158,7 @@ try {
   const item = after.docs.find((d) => d.id === id);
   assert(item.saved && item.notes === title && item.noteVersion === 1);
   assert(after.tasks.find((t) => t.id === created.id).completedOn);
+  assert.equal(after.tasks.find((t) => t.id === created.id).content,taskBody);
   assert(after.reviews.find((r) => r.doc === id).lastReviewed);
   assert(after.history.find((q) => q.ref === id));
   offline = true;

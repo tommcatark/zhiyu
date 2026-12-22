@@ -21,9 +21,14 @@ class WorkspaceRepository {
             r.getString("title"), r.getString("summary"), r.getString("body"),
             Objects.toString(r.getString("url"), ""), r.getString("advice"), r.getBoolean("saved"),
             r.getString("notes"), r.getLong("note_version"));
+    private static final String TASK_QUERY = """
+            select t.id,t.title,t.document_id,t.planned_on,t.minutes,t.completed_on,t.content,d.title as doc_title
+            from zhiyu.task t left join zhiyu.document d on d.id=t.document_id
+            """;
     private static final RowMapper<Task> TASK = (r, i) -> new Task(r.getLong("id"), r.getString("title"),
             r.getObject("document_id", Long.class), r.getObject("planned_on", LocalDate.class),
-            r.getInt("minutes"), r.getObject("completed_on", LocalDate.class));
+            r.getInt("minutes"), r.getObject("completed_on", LocalDate.class),
+            r.getString("content"), r.getString("doc_title"));
     private static final RowMapper<Review> REVIEW = (r, i) -> new Review(r.getLong("document_id"),
             r.getString("question"), r.getObject("due_on", LocalDate.class), r.getInt("stage"),
             r.getObject("last_reviewed", LocalDate.class));
@@ -201,18 +206,18 @@ class WorkspaceRepository {
     }
 
     List<Task> tasks() {
-        return db.query("select * from zhiyu.task order by planned_on,id",TASK);
+        return db.query(TASK_QUERY+"order by t.planned_on,t.id",TASK);
     }
 
     Task savePlan(Long id, Plan p) {
         if (id==null) {
-            id=insert("insert into zhiyu.task(title,document_id,planned_on,minutes) values(?,?,?,?)",
-                    p.title(),p.doc(),p.date(),p.min());
+            id=insert("insert into zhiyu.task(title,document_id,planned_on,minutes,content) values(?,?,?,?,?)",
+                    p.title(),p.doc(),p.date(),p.min(),Objects.toString(p.content(),""));
         } else {
-            requireRow(db.update("update zhiyu.task set title=?,document_id=?,planned_on=?,minutes=? where id=?",
-                    p.title(),p.doc(),p.date(),p.min(),id));
+            requireRow(db.update("update zhiyu.task set title=?,document_id=?,planned_on=?,minutes=?,content=coalesce(?,content) where id=?",
+                    p.title(),p.doc(),p.date(),p.min(),p.content(),id));
         }
-        return db.queryForObject("select * from zhiyu.task where id=?",TASK,id);
+        return db.queryForObject(TASK_QUERY+"where t.id=?",TASK,id);
     }
 
     void complete(long id, boolean done, LocalDate today) {

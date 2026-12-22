@@ -547,6 +547,120 @@ h2 svg.lucide {
   display: grid;
   gap: 20px;
 }
+.plan-days {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.date-toolbar,
+.date-step,
+.date-modes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.date-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.date-step input {
+  width: 150px;
+  min-width: 0;
+  padding: 7px 9px;
+  color: var(--dark);
+  font-variant-numeric: tabular-nums;
+}
+.date-step button,
+.date-modes button {
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 9px;
+  color: var(--quiet);
+}
+.date-modes {
+  background: var(--bg);
+  padding: 3px;
+  border-radius: 11px;
+}
+.date-modes button {
+  height: 30px;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+.date-modes button[aria-pressed="true"] {
+  background: white;
+  color: var(--violet);
+  box-shadow: 0 1px 4px #27204f15;
+  font-weight: 600;
+}
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 18px;
+}
+.week-days button {
+  flex-direction: column;
+  gap: 5px;
+  color: var(--quiet);
+  padding: 10px 0;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.week-days strong {
+  font-size: 19px;
+  color: var(--dark);
+  font-variant-numeric: tabular-nums;
+}
+.week-days small {
+  font-size: 12px;
+}
+.week-days button[aria-current],
+.week-days button[aria-current] strong {
+  color: var(--violet);
+}
+.week-days button[aria-current],
+.week-days button:hover,
+.date-step button:hover,
+.date-modes button:hover {
+  background: #f2efff;
+  color: var(--violet);
+}
+.week-days button[aria-pressed="true"],
+.week-days button[aria-pressed="true"] strong {
+  background: var(--violet);
+  color: white;
+}
+.plan-empty {
+  text-align: center;
+  font-size: 14px;
+  color: var(--quiet);
+  padding: 20px 0;
+}
+@media (max-width: 540px) {
+  .date-step,
+  .date-modes {
+    width: 100%;
+  }
+  .date-step input,
+  .date-modes button {
+    flex: 1;
+  }
+  .week-days {
+    gap: 2px;
+    margin-top: 12px;
+  }
+  .week-days button {
+    font-size: 12px;
+  }
+  .plan-days .head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .plan-days .head h2 {
+    font-size: 16px;
+  }
+}
 .task {
   display: flex;
   align-items: center;
@@ -589,7 +703,121 @@ h2 svg.lucide {
   width: 14px;
   stroke-width: 3;
 }
-.done .taskText {
+.taskText > span,
+.taskText > small,
+.task-option > span:last-child {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.taskText > small {
+  margin-top: 5px;
+  font-weight: 400;
+}
+.taskText {
+  padding-block: 9px;
+}
+.task-meta,
+.task-meta span,
+.task-link,
+.task-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.task-meta {
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--quiet);
+}
+.task-meta .badge {
+  margin-left: auto;
+}
+.task-meta svg {
+  width: 16px;
+  height: 16px;
+}
+.task-detail .task-content {
+  max-height: 35dvh;
+  overflow: auto;
+  padding: 14px 16px;
+  background: var(--bg);
+  border-radius: 12px;
+  font-size: 15px;
+  color: #393b52;
+  overflow-wrap: anywhere;
+}
+.task-material {
+  margin-top: 16px;
+  font-size: 14px;
+}
+.task-link {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  background: #f4f2ff;
+  border-radius: 12px;
+  color: var(--violet);
+  font-size: 14px;
+  text-align: left;
+}
+.task-link span {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--dark);
+}
+button.task-link:hover {
+  background: #ebe7ff;
+}
+.task-detail .danger {
+  margin-right: auto;
+}
+.task-picker {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.task-option {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 9px 4px;
+  border-radius: 6px;
+}
+.task-option:hover {
+  background: var(--bg);
+}
+.task-option .tag {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+}
+.task-pages {
+  justify-content: center;
+  gap: 15px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.task-pages button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (max-width: 440px) {
+  .task-detail .actions {
+    gap: 6px;
+  }
+  .task-detail .actions button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .task-detail .actions .primary svg {
+    display: none;
+  }
+}
+.done .taskText > span {
   text-decoration: line-through;
   color: #989aae;
 }

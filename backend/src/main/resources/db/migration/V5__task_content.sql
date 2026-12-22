@@ -1,0 +1,1 @@
+ALTER TABLE zhiyu.task ADD COLUMN content TEXT NOT NULL DEFAULT '';
