@@ -13,12 +13,17 @@ test("首页统计按笔记、复习卡筛选知识库", async (t) => {
   page.setDefaultTimeout(18000);
   const titles = ["只有笔记", "只有复习卡", "两者都有", "普通资料"];
   const db = {
-    profile: { name: "学习者", topics: ["主题一", "主题二"] },
+    profile: { name: "学习者" },
+    topics: [
+      { id: 0, name: "主题一", color: "#865ef5", icon: "folder" },
+      { id: 7, name: "主题二", color: "#e18a36", icon: "book" },
+      { id: 4, name: "其他资料", color: "#ec739c", icon: "folder" },
+    ],
     tasks: [],
     history: [],
     docs: titles.map((title, id) => ({
       id: id + 1,
-      cat: id < 2 ? 0 : 1,
+      cat: id < 2 ? 0 : 7,
       title,
       notes: ["学习记录", "  \n", "第二篇笔记", ""][id],
       noteVersion: 0,
@@ -39,7 +44,7 @@ test("首页统计按笔记、复习卡筛选知识库", async (t) => {
     const url = new URL(request.url()).pathname;
     if (url === "/api/workspace/overview") {
       const { docs, ...rest } = db;
-      const stats = [0, 1].map((cat) => {
+      const stats = [0, 7].map((cat) => {
         const group = docs.filter((d) => d.cat === cat);
         return {
           cat,
@@ -232,6 +237,8 @@ test("首页统计按笔记、复习卡筛选知识库", async (t) => {
     .locator(".pagination")
     .getByText("共 48 条", { exact: false })
     .waitFor();
+  // 删除末页最后一条后，等列表回到有效页再核对数量。
+  await page.locator(".library .article").nth(47).waitFor({ state: "attached" });
   assert.equal(await page.locator(".library .article").count(), 48);
   assert.equal(await page.locator(".pageNumbers").count(), 0);
 });

@@ -145,13 +145,6 @@ aside {
   height: 39px;
   font-size: 14px;
 }
-.tagdot {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  background: var(--tag);
-  margin: 0 5px;
-}
 .spacer {
   flex: 1;
   min-height: 34px;

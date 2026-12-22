@@ -146,6 +146,12 @@ class WorkspaceTest {
         assertThrows(IllegalStateException.class,()->service.savePlan(null,task));
     }
 
+    @Test void unknownDocumentCannotBeScheduledOrReviewed() {
+        var plan=new Plan("学习",999999L,LocalDate.now(),20);
+        assertThrows(java.util.NoSuchElementException.class,()->service.savePlan(null,plan));
+        assertThrows(java.util.NoSuchElementException.class,()->service.createReview(999999L,new Question("问题")));
+    }
+
     @Test void reviewIsScheduledOnce(){
         long id=create().id();
         service.createReview(id,new Question("为什么会积压？"));
@@ -157,8 +163,15 @@ class WorkspaceTest {
 
     @Test void profileAndTopics(){
         var profile=new Profile("阿明",List.of("模型","后端","前端","架构"));
+        var before=service.snapshot().topics();
         service.settings(profile);
-        assertEquals(profile,service.snapshot().profile());
+        var result=service.snapshot();
+        assertEquals(profile,result.profile());
+        for (var topic : before) {
+            var updated=result.topics().stream().filter(t->t.id()==topic.id()).findFirst().orElseThrow();
+            assertEquals(topic.color(),updated.color());
+            assertEquals(topic.icon(),updated.icon());
+        }
     }
 
     @Test void pagesUseFilteredTotalsAndFetchContentOnlyOnDemand() throws Exception {

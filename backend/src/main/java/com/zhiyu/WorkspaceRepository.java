@@ -48,9 +48,8 @@ class WorkspaceRepository {
     }
 
     // Serialize topic changes, including name uniqueness checks and document reassignment.
-    List<Topic> lockTopics() {
+    void lockTopics() {
         db.queryForObject("select id from zhiyu.profile where id=1 for update", Integer.class);
-        return topics();
     }
 
     Profile profile(List<Topic> topics) {
@@ -60,10 +59,6 @@ class WorkspaceRepository {
 
     void nickname(String name) {
         db.update("update zhiyu.profile set nickname=? where id=1",name);
-    }
-
-    void renameTopic(int id, String name) {
-        requireRow(db.update("update zhiyu.topic set name=? where id=?",name,id));
     }
 
     Topic saveTopic(Integer id, String name, String color, String icon) {
@@ -155,6 +150,12 @@ class WorkspaceRepository {
 
     List<Document> documents() {
         return db.query("select * from zhiyu.document order by id desc",DOCUMENT);
+    }
+
+    void requireDocument(long id) {
+        if (!Boolean.TRUE.equals(db.queryForObject(
+                "select exists(select 1 from zhiyu.document where id=?)", Boolean.class, id)))
+            throw new NoSuchElementException();
     }
 
     Document document(long id) {

@@ -19,7 +19,6 @@ import {
   dateKey,
   Empty,
   pages,
-  colors,
   TopicIcon,
   glyph,
   useApp,
@@ -286,12 +285,13 @@ function App() {
   }
   async function refresh() {
     const snapshot = await request("/workspace/overview");
+    if (!Array.isArray(snapshot.topics))
+      throw new Error("未获取到主题列表，请检查知屿后端版本。");
     setDb({
       ...snapshot,
       total: snapshot.stats.reduce((n, t) => n + t.count, 0),
     });
-    if (snapshot.topics)
-      setFilter((id) => (snapshot.topics.some((t) => t.id === id) ? id : -1));
+    setFilter((id) => (snapshot.topics.some((t) => t.id === id) ? id : -1));
     setChat(
       snapshot.history
         .slice()
@@ -396,21 +396,12 @@ function App() {
       notify(d.saved ? "已取消收藏" : "已加入我的收藏"),
     );
   const daily = db.tasks.filter((t) => t.date === today),
-    topicList =
-      db.topics ??
-      [...db.profile.topics, "其他资料"].map((name, id) => ({
-        id,
-        name,
-        color: colors[id],
-        icon: "folder",
-      })),
-    topicMap = Object.fromEntries(topicList.map((t) => [t.id, t])),
-    topics = Object.fromEntries(topicList.map((t) => [t.id, t.name]));
+    topicList = db.topics,
+    topicMap = Object.fromEntries(topicList.map((t) => [t.id, t]));
   return (
     <Context.Provider
       value={{
         db,
-        topics,
         topicList,
         topicMap,
         scope,

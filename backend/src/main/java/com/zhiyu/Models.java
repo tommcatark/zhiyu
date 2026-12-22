@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 final class Models {
+    static final int MAX_BODY_LENGTH = 35_000;
+
     record Document(long id, int cat, int min, int score, String title, String desc, String body,
                     String url, String tip, boolean saved, String notes, long noteVersion) {}
     record DocumentSummary(long id, int cat, int min, int score, String title, String desc, boolean saved) {}

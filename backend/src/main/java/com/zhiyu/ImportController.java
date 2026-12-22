@@ -40,7 +40,7 @@ class ImportController {
         }
         text=text.replace("\uFEFF","").strip();
         if(text.isBlank() || text.indexOf(0)>=0) throw new IllegalArgumentException("未提取到有效文字，扫描件请先识别文字");
-        if(text.length()>35000) throw new IllegalArgumentException("正文超过 35000 字符，请拆分文件");
+        if(text.length()>Models.MAX_BODY_LENGTH) throw new IllegalArgumentException("正文超过 "+Models.MAX_BODY_LENGTH+" 字符，请拆分文件");
         return Map.of("title",title,"body",text);
     }
 }

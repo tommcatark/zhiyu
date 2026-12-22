@@ -1,5 +1,5 @@
 import { useRef, useState, useMemo } from "react";
-import { formatSelection } from "./readingTools.mjs";
+import { formatSelection, MAX_BODY_LENGTH } from "./readingTools.mjs";
 import {
   Highlighter,
   Lightbulb,
@@ -113,7 +113,7 @@ export function BodyEditor({ body, onChange, busy }) {
   }
   const props = {
     value: body,
-    maxLength: 35000,
+    maxLength: MAX_BODY_LENGTH,
     readOnly: busy,
     onChange: (e) => {
       setWarning("");
@@ -198,7 +198,7 @@ export function BodyEditor({ body, onChange, busy }) {
           </div>
         )}
         <div className="editFoot">
-          <span>{body.length.toLocaleString("zh-CN")} / 35,000 字符</span>
+          <span>{body.length.toLocaleString("zh-CN")} / {MAX_BODY_LENGTH.toLocaleString("zh-CN")} 字符</span>
           <small>收起后请在资料表单保存</small>
           <button className="primary" type="button" onClick={collapse}>
             <Check />

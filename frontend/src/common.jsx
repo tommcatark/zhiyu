@@ -40,7 +40,6 @@ export const glyph = [
   MessageCircleMore,
   Brain,
 ];
-export const colors = ["#865ef5", "#e18a36", "#18ac94", "#4d8ff0", "#ec739c"];
 export function dateKey(d) {
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
     .map((n) => String(n).padStart(2, "0"))

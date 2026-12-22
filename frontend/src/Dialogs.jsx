@@ -185,13 +185,13 @@ function Add({ doc }) {
   );
 }
 function TaskForm({ task: t, doc: d }) {
-  const { mutate, close, show, today, toggle, notify, topics, filter } =
+  const { mutate, close, show, today, toggle, notify, topicMap, filter } =
     useApp();
   const [title, setTitle] = useState(t?.title ?? d?.title ?? "");
   // 已保存或手动填写的时长始终优先，只有新任务的默认值随标题变化。
   const [minutes, setMinutes] = useState(t?.min);
   const algorithmPractice =
-    topics[d?.cat ?? filter] === "算法刷题" ||
+    topicMap[d?.cat ?? filter]?.name === "算法刷题" ||
     /算法刷题|算法题|刷算法|力扣|leetcode/i.test(title.replace(/\s+/g, ""));
   const defaultMinutes = algorithmPractice ? 60 : (d?.min ?? 20);
   return (
@@ -271,7 +271,7 @@ function Profile() {
         mutate(
           "/profile",
           "PUT",
-          db.topics ? { name: v.name } : { ...p, name: v.name },
+          { name: v.name },
           () => {
             close();
             notify("设置已保存");

@@ -65,7 +65,7 @@ class WorkspaceService {
         String title=required(input.title(),80);
         String body=Objects.toString(input.body(),"");
         String url=Objects.toString(input.url(),"").strip();
-        if(body.length()>35000 || body.indexOf(0)>=0 || url.length()>1500)
+        if(body.length()>MAX_BODY_LENGTH || body.indexOf(0)>=0 || url.length()>1500)
             throw new IllegalArgumentException("内容过长或含有无效字符");
         if(!url.isBlank()) {
             try {
@@ -97,7 +97,7 @@ class WorkspaceService {
         String title=required(input.title(),90);
         if(input.date()==null || input.min()<1 || input.min()>720)
             throw new IllegalArgumentException("请选择日期和 1 到 720 分钟的时长");
-        if(input.doc()!=null) store.document(input.doc());
+        if(input.doc()!=null) store.requireDocument(input.doc());
         try {return store.savePlan(id,new Plan(title,input.doc(),input.date(),input.min()));}
         catch(DuplicateKeyException e){throw new IllegalStateException("该资料已在当天的学习计划中");}
     }
@@ -121,8 +121,8 @@ class WorkspaceService {
         String icon=required(input.icon(),20);
         if (!color.matches("#[0-9a-fA-F]{6}") || !ICONS.contains(icon))
             throw new IllegalArgumentException("请选择有效的颜色和图标");
-        var current=store.lockTopics();
-        if (current.stream().anyMatch(t -> !Objects.equals(id,t.id()) && t.name().equalsIgnoreCase(name)))
+        store.lockTopics();
+        if (store.topics().stream().anyMatch(t -> !Objects.equals(id,t.id()) && t.name().equalsIgnoreCase(name)))
             throw new IllegalArgumentException("已有同名主题");
         return store.saveTopic(id,name,color,icon);
     }
@@ -137,12 +137,17 @@ class WorkspaceService {
         String name=required(input.name(),8);
         // Support existing profile clients. New clients edit individual topics by stable ID.
         if (input.topics()!=null) {
-            var old=store.lockTopics().stream().filter(t -> t.id()!=4).toList();
+            store.lockTopics();
+            var old=store.topics().stream().filter(t -> t.id()!=4).toList();
             var names=input.topics().stream().map(this::topicName).toList();
             if (old.size()!=names.size()) throw new IllegalStateException("主题已变化，请刷新后重试");
             if (names.stream().map(t -> t.toLowerCase(Locale.ROOT)).distinct().count()!=names.size())
                 throw new IllegalArgumentException("主题不能重名");
-            for(int i=0;i<names.size();i++) store.renameTopic(old.get(i).id(),names.get(i));
+            for (int i=0; i<names.size(); i++) {
+                var topic=old.get(i);
+                if (!topic.name().equals(names.get(i)))
+                    store.saveTopic(topic.id(),names.get(i),topic.color(),topic.icon());
+            }
         }
         store.nickname(name);
     }
@@ -158,7 +163,7 @@ class WorkspaceService {
     public void clearHistory(){store.clearHistory();}
 
     public void createReview(long id,Question q) {
-        store.document(id);
+        store.requireDocument(id);
         try {store.review(id,required(q.text(),220),LocalDate.now(clock));}
         catch(DuplicateKeyException e){throw new IllegalStateException("已经加入复习列表");}
     }

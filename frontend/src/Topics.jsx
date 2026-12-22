@@ -41,8 +41,6 @@ export function TopicManager() {
       back();
     }
   }
-  if (!db.topics)
-    return <p>当前后端版本暂不支持主题管理，请重启新版知屿后端。</p>;
   if (!draft)
     return (
       <>

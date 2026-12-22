@@ -405,9 +405,9 @@ export function Planner() {
   );
 }
 function TopicStats() {
-  const { db, topicList, go } = useApp();
+  const { db, topicMap, go } = useApp();
   const rows = db.stats
-    .map((row) => ({ ...topicList.find((t) => t.id === row.cat), ...row }))
+    .map((row) => ({ ...topicMap[row.cat], ...row }))
     .sort((a, b) => b.minutes - a.minutes || b.count - a.count);
   if (!rows.length) return null;
   return (
