@@ -32,3 +32,34 @@ test("长文保留链接中的查询参数", () => {
   assert.ok(blocks.length > 1);
   assert.ok(blocks[0].text.includes(link));
 });
+
+import { formatSelection } from "../src/readingTools.mjs";
+
+test("多层章节与提示区域内的列表分别解析", () => {
+  const src =
+    "一、SQL\n2. 数据操作\n2.2 删除数据\n提示\n- 先确认范围\n- 再执行";
+  const tip = formatSelection(src, src.indexOf("提示"), src.length, "tip");
+  const { blocks, outline } = parseReading(tip.body);
+  assert.deepEqual(
+    outline.map((x) => x.level),
+    [1, 2, 3],
+  );
+  assert.equal(blocks[3].kind, "tip");
+  assert.deepEqual(blocks[3].blocks[1].items, ["先确认范围", "再执行"]);
+  assert.equal(formatSelection(tip.body, tip.start, tip.end, "tip").body, src);
+});
+test("文字标注可取消，包括带等号的片段", () => {
+  for (const s of ["关键词", "id = 5"]) {
+    const m = formatSelection(s, 0, s.length, "mark");
+    assert.notEqual(m.body, s);
+    assert.equal(formatSelection(m.body, m.start, m.end, "mark").body, s);
+  }
+});
+test("整行代码保留缩进和标注字符，超长输入不截断", () => {
+  const s = "select a\n  where id = 5; -- ==原文== ~~~";
+  const m = formatSelection(s, 2, s.length, "code", "sql");
+  const b = parseReading(m.body).blocks[0];
+  assert.equal(b.language, "sql");
+  assert.equal(b.lines.join("\n"), s);
+  assert.ok(formatSelection("a".repeat(35000), 0, 1, "mark").error);
+});

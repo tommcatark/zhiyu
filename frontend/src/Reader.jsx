@@ -207,6 +207,10 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
   const reviewed = db.reviews.some((r) => r.doc === d.id);
   const text = d.body || d.desc;
   const { outline, blocks } = useMemo(() => parseReading(text), [text]);
+  const firstLevel = useMemo(
+    () => outline.reduce((n, item) => Math.min(n, item.level), 6),
+    [outline],
+  );
   const key = useMemo(() => positionKey(d.id, text), [d.id, text]);
   const words = useMemo(() => text.replace(/\s/g, "").length, [text]);
   const dialog = useRef(null),
@@ -377,7 +381,9 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
           </button>
         )}
         <span className="read-percent">{progress}%</span>
-        <div className="read-spacer" />
+        <div className="read-spacer">
+          {!focus && <span title={d.title}>{d.title}</span>}
+        </div>
         <div ref={format}>
           <button
             title="阅读排版"
@@ -468,7 +474,16 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
           <nav className="read-sidebar read-toc" aria-label="文章目录">
             <div className="read-side-head">
               <BookOpen />
-              文章目录
+              <button
+                className="read-root"
+                title={d.title}
+                onClick={() => {
+                  jump(-1);
+                  if (narrow) setSide(null);
+                }}
+              >
+                {d.title}
+              </button>
               <IconButton
                 label="收起目录"
                 icon={X}
@@ -479,7 +494,8 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
               {outline.map(({ index, title, level }, i) => (
                 <button
                   key={index}
-                  className={level > 2 ? "sub" : ""}
+                  title={title}
+                  style={{ "--depth": Math.min(4, level - firstLevel) }}
                   aria-current={active === i ? "location" : undefined}
                   onClick={() => {
                     jump(index);

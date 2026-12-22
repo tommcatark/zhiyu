@@ -1,13 +1,18 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Lightbulb } from "lucide-react";
 import "./prose.css";
 
 // React escapes all literal text. No HTML is injected, including imported markup.
-export function inline(text) {
+export function inline(text, marked = false) {
   const token =
-    /(\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|\[[^\[\]\n]+\]\(https?:\/\/[^\s)]+\))/gi;
+    /(<mark>[^\n]+?<\/mark>|==(?!=)[^=\n]+==|\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|\[[^\[\]\n]+\]\(https?:\/\/[^\s)]+\))/gi;
   return text.split(token).map((part, i) => {
     if (i % 2 === 0) return part;
+    if (!marked && part.toLowerCase().startsWith("<mark>"))
+      return <mark key={i}>{inline(part.slice(6, -7), true)}</mark>;
+    if (!marked && part.startsWith("=="))
+      return <mark key={i}>{inline(part.slice(2, -2), true)}</mark>;
+    if (part.startsWith("==") || part.startsWith("<")) return part;
     if (part.startsWith("**"))
       return <strong key={i}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("*")) return <em key={i}>{part.slice(1, -1)}</em>;
@@ -29,7 +34,7 @@ export function inline(text) {
   });
 }
 const keywords = new Set(
-  "abstract as async await boolean break case catch class const continue def default do double else enum export extends false final float for from function if implements import in instanceof int interface let long new null package private protected public record return static string super switch this throw throws true try typeof undefined var void while with yield print none and or not is select insert update delete into values create alter drop table where join left right order by group having limit on distinct count desc asc primary key set varchar".split(
+  "abstract as async await boolean break case catch class const continue def default do double else enum export extends false final float for from function if implements import in instanceof int interface let long new null package private protected public record return static string super switch this throw throws true try typeof undefined var void while with yield print none and or not is select insert update delete into values create alter drop table where join left right order by group having limit on distinct count desc asc primary key set varchar truncate database schema index view returning offset rollback commit union exists between like inner outer full cascade references".split(
     " ",
   ),
 );
@@ -81,7 +86,7 @@ function Snippet({ block }) {
   return (
     <div className="snippet">
       <div className="snippetHead">
-        <span>{block.language || "代码"}</span>
+        <span>{block.language || "代码块"}</span>
         <button
           type="button"
           onClick={copy}
@@ -93,6 +98,9 @@ function Snippet({ block }) {
         </button>
       </div>
       <pre>
+        <span className="lineNumbers" aria-hidden="true">
+          {block.lines.map((_, i) => i + 1).join("\n")}
+        </span>
         <code>{highlight(code, block.language)}</code>
       </pre>
     </div>
@@ -104,6 +112,15 @@ export const TextBlocks = memo(function TextBlocks({ blocks }) {
       const Heading = b.level > 2 ? "h3" : "h2";
       return <Heading key={i}>{inline(b.text)}</Heading>;
     }
+    if (b.kind === "tip")
+      return (
+        <div role="note" className="read-tip" key={i} aria-label="重点标注">
+          <Lightbulb aria-hidden="true" />
+          <div>
+            <TextBlocks blocks={b.blocks} />
+          </div>
+        </div>
+      );
     if (b.kind === "rule") return <hr key={i} />;
     if (b.kind === "code") return <Snippet key={i} block={b} />;
     if (b.kind === "table")

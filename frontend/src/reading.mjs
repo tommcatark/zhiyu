@@ -26,7 +26,7 @@ function paragraphs(raw) {
   result.push(raw.slice(start));
   return result;
 }
-export function parseReading(text) {
+export function parseReading(text, insideTip = false) {
   const blocks = [],
     outline = [];
   const lines = text.split(/\r\n?|\n/);
@@ -91,7 +91,10 @@ export function parseReading(text) {
       line.length <= 65 &&
       !/[。！？；]$/.test(line)
     ) {
-      title(line, /^[（(]|\d+\.\d+\s/.test(line) ? 3 : 2);
+      const major = /^[一二三四五六七八九十百]+[、.．]|^第.+?章/.test(line);
+      const decimal = /^\d+((?:\.\d+)+)\s/.exec(line);
+      const depth = decimal ? decimal[1].split(".").length - 1 : 0;
+      title(line, major ? 1 : /^[（(]/.test(line) ? 3 : 2 + depth);
       continue;
     }
     if (bullet.test(line)) {
@@ -101,6 +104,20 @@ export function parseReading(text) {
       continue;
     }
     if (line.startsWith(">")) {
+      if (
+        !insideTip &&
+        /^>\s*\[!TIP\]$/i.test(line) &&
+        get(i + 1).startsWith(">")
+      ) {
+        const region = [];
+        while (get(i + 1).startsWith(">"))
+          region.push(get(++i).replace(/^> ?/, ""));
+        blocks.push({
+          kind: "tip",
+          blocks: parseReading(region.join("\n"), true).blocks,
+        });
+        continue;
+      }
       let quote = line.slice(1).trimStart();
       while (get(i + 1).startsWith(">"))
         quote += "\n" + get(++i).slice(1).trimStart();

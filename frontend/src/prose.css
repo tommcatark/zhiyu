@@ -31,8 +31,7 @@
   justify-content: space-between;
   background: var(--panel);
   color: var(--secondary);
-  border-bottom: 1px solid var(--rule);
-  padding: 8px 18px;
+  padding: 12px 18px 0;
   font:
     13px/1.7 Consolas,
     monospace;
@@ -50,14 +49,17 @@
   border-radius: 0;
   font-size: 0.93em;
   overflow-wrap: normal;
+  display: flex;
+  align-items: baseline;
+  gap: 1.4em;
 }
 .syntax-comment {
   color: var(--secondary);
   font-style: italic;
 }
 .syntax-keyword {
-  color: var(--accent);
-  font-weight: 650;
+  color: color-mix(in srgb, #bc3b99 80%, var(--ink));
+  font-weight: 550;
 }
 .syntax-string {
   color: #087959;
@@ -89,4 +91,66 @@
 }
 .readTable tr:last-child td {
   border: 0;
+}
+
+.read-prose .lineNumbers {
+  white-space: pre;
+  font:
+    0.91em/1.65 Consolas,
+    monospace;
+  text-align: right;
+  color: var(--secondary);
+  user-select: none;
+  flex: none;
+}
+.read-prose .snippet pre code {
+  flex: none;
+  line-height: 1.65;
+  font-size: 0.91em;
+  white-space: pre;
+}
+.read-prose mark {
+  background: #ffe491;
+  color: #473314;
+  padding: 0.06em 0.15em;
+  border-radius: 3px;
+}
+.read-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75em;
+  padding: 1.1em 1.25em;
+  background: color-mix(in srgb, #ffb64c 11%, var(--paper));
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #e69b28 40%, var(--rule));
+  margin: 1.5em 0;
+}
+.read-tip > div {
+  min-width: 0;
+  flex: 1;
+}
+.read-tip > div > :first-child {
+  margin-top: 0;
+}
+.read-tip > div > :last-child {
+  margin-bottom: 0;
+}
+.read-prose .read-tip > svg {
+  color: #cc830a;
+  width: 1.2em;
+  height: 1.2em;
+  flex: none;
+  margin-top: 0.3em;
+}
+.read-tip :not(pre) > code {
+  background: color-mix(in srgb, #f06464 26%, var(--paper));
+}
+.reader[data-theme="night"] .syntax-keyword {
+  color: #ea9ce1;
+}
+@media (max-width: 600px) {
+  .read-tip {
+    padding: 0.8em;
+    gap: 0.4em;
+  }
 }

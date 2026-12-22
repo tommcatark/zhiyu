@@ -1,5 +1,15 @@
 import { useRef, useState, useMemo } from "react";
-import { Maximize2, Minimize2, Eye, PencilLine, Check } from "lucide-react";
+import { formatSelection } from "./readingTools.mjs";
+import {
+  Highlighter,
+  Lightbulb,
+  CodeXml,
+  Maximize2,
+  Minimize2,
+  Eye,
+  PencilLine,
+  Check,
+} from "lucide-react";
 import { parseReading } from "./reading.mjs";
 import { TextBlocks } from "./ReadingBlocks";
 import "./editor.css";
@@ -28,11 +38,87 @@ export function BodyEditor({ body, onChange, busy }) {
     setPreview(false);
     transfer(big, small);
   }
+  const [language, setLanguage] = useState("sql");
+  const [warning, setWarning] = useState("");
+  function tools(ref) {
+    function apply(type) {
+      const el = ref.current;
+      const change = formatSelection(
+        body,
+        el.selectionStart,
+        el.selectionEnd,
+        type,
+        language,
+      );
+      setWarning(change.error || "");
+      if (change.error) return;
+      onChange(change.body);
+      requestAnimationFrame(() => {
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(change.start, change.end);
+      });
+    }
+    return (
+      <div className="markup-tools">
+        <button
+          disabled={busy}
+          type="button"
+          onClick={() => apply("mark")}
+          title="选中文字标注，再次点击取消"
+        >
+          <Highlighter />
+          文字标注
+        </button>
+        <button
+          disabled={busy}
+          type="button"
+          onClick={() => apply("tip")}
+          title="按整行标注，选中整个标注可取消"
+        >
+          <Lightbulb />
+          区域标注
+        </button>
+        <button
+          disabled={busy}
+          type="button"
+          onClick={() => apply("code")}
+          title="将选中行放入代码块"
+        >
+          <CodeXml />
+          代码块
+        </button>
+        <select
+          aria-label="代码语言"
+          value={language}
+          onChange={(e) => setLanguage(e.target.value)}
+        >
+          {[
+            "SQL",
+            "Java",
+            "Python",
+            "JS",
+            "TypeScript",
+            "Bash",
+            "JSON",
+            "",
+          ].map((l) => (
+            <option key={l} value={l.toLowerCase()}>
+              {l || "其他"}
+            </option>
+          ))}
+        </select>
+        {warning && <small role="alert">{warning}</small>}
+      </div>
+    );
+  }
   const props = {
     value: body,
     maxLength: 35000,
     readOnly: busy,
-    onChange: (e) => onChange(e.target.value),
+    onChange: (e) => {
+      setWarning("");
+      onChange(e.target.value);
+    },
     placeholder: "粘贴正文或输入 Markdown，保存后自动排版…",
   };
   return (
@@ -49,6 +135,7 @@ export function BodyEditor({ body, onChange, busy }) {
           放大编辑
         </button>
       </div>
+      {tools(small)}
       <textarea ref={small} name="body" id="body" {...props} />
       <dialog
         className="largeEditor"
@@ -91,6 +178,7 @@ export function BodyEditor({ body, onChange, busy }) {
             <Minimize2 />
           </button>
         </div>
+        {!preview && tools(big)}
         <textarea
           className="draftArea"
           ref={big}

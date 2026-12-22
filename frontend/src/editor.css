@@ -125,3 +125,56 @@ textarea.draftArea,
     font-size: 16px;
   }
 }
+
+.largeEditor[open]:has(.markup-tools) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.markup-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 0 0 6px;
+}
+.largeEditor .markup-tools {
+  padding: 6px 3%;
+  border-bottom: 1px solid var(--rule);
+  margin: 0;
+}
+.markup-tools button,
+.markup-tools select {
+  width: auto;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  font-size: 13px;
+  border-radius: 6px;
+  color: var(--quiet);
+  background: transparent;
+  border: 0;
+}
+.markup-tools button:hover,
+.markup-tools select {
+  background: #f4f4fb;
+  color: var(--violet);
+}
+.markup-tools svg {
+  width: 15px;
+  height: 15px;
+}
+.markup-tools small {
+  color: #af4729;
+  flex-basis: 100%;
+}
+@media (max-width: 520px) {
+  .markup-tools button,
+  .markup-tools select {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .markup-tools button svg {
+    display: none;
+  }
+}
