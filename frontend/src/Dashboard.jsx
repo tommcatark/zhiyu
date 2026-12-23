@@ -325,7 +325,9 @@ function Plan({ full = false, items, date }) {
 }
 function ReviewHint() {
   const { db, today, go } = useApp();
-  const n = db.reviews.filter((r) => r.due <= today).length;
+  const n = db.reviews.filter(
+    (r) => r.status === "ACTIVE" && r.due <= today,
+  ).length;
   const overdue = db.tasks.filter(
     (t) => !t.completedOn && t.date < today,
   ).length;
@@ -531,7 +533,7 @@ function Overview() {
     ["资料", db.total, 1],
     ["收藏", db.stats.reduce((n, t) => n + t.saved, 0), 2],
     ["笔记", db.stats.reduce((n, t) => n + t.notes, 0), 1, "notes"],
-    ["复习卡", db.reviews.length, 1, "reviews"],
+    ["复习卡", db.reviews.length, 5, "reviews"],
   ];
   return (
     <section className="panel counts" aria-label="知识统计">

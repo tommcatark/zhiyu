@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.dao.DuplicateKeyException;
 import java.net.URI;
+import com.zhiyu.review.ReviewRepository;
 import java.time.*;
 import java.util.*;
 import static com.zhiyu.Models.*;
@@ -16,9 +17,10 @@ class WorkspaceService {
     private final WorkspaceRepository store;
     private final Knowledge knowledge;
     private final Clock clock;
-    private static final int[] DAYS = {1,2,4,7,14,30};
+    private final ReviewRepository reviews;
 
-    WorkspaceService(WorkspaceRepository store, Knowledge knowledge, Clock clock) {
+    WorkspaceService(WorkspaceRepository store, Knowledge knowledge, Clock clock, ReviewRepository reviews) {
+        this.reviews=reviews;
         this.store=store;
         this.knowledge=knowledge;
         this.clock=clock;
@@ -28,13 +30,13 @@ class WorkspaceService {
     public Workspace snapshot() {
         var topics=store.topics();
         return new Workspace(store.profile(topics),store.documents(),store.tasks(),knowledge.enabled(),
-                store.reviews(),store.history(),topics);
+                reviews.summaries(),store.history(),topics);
     }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Overview overview() {
         var topics=store.topics();
-        return new Overview(store.profile(topics),topics,store.stats(),store.tasks(),store.reviews(),
+        return new Overview(store.profile(topics),topics,store.stats(),store.tasks(),reviews.summaries(),
                 store.history(),store.references(),store.suggestions(),knowledge.enabled());
     }
 
@@ -164,19 +166,4 @@ class WorkspaceService {
         return a;
     }
     public void clearHistory(){store.clearHistory();}
-
-    public void createReview(long id,Question q) {
-        store.requireDocument(id);
-        try {store.review(id,required(q.text(),220),LocalDate.now(clock));}
-        catch(DuplicateKeyException e){throw new IllegalStateException("已经加入复习列表");}
-    }
-    public void rate(long id,Rating rating){
-        var r=store.lockReview(id);
-        var today=LocalDate.now(clock);
-        if(r.due().isAfter(today)) throw new IllegalStateException("尚未到复习时间");
-        boolean ok=selected(rating.remembered());
-        int next=ok?Math.min(r.stage()+1,DAYS.length-1):0;
-        store.rate(id,today,next,today.plusDays(ok?DAYS[r.stage()]:1));
-    }
-    public void removeReview(long id){store.removeReview(id);}
 }

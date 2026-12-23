@@ -143,12 +143,12 @@ try {
     { notes: "旧窗口不允许覆盖", noteVersion: 0 },
     409,
   );
-  await request("/reviews/" + id, "POST", { text: "如何检验线程池？" });
-  const ratings = await Promise.all(
-    [true, false].map((remembered) =>
-      request("/reviews/" + id, "PUT", { remembered }, null),
-    ),
-  );
+  const card=(await request("/review-cards","POST",{doc:id,question:"如何检验线程池？",weakness:"队列容量",answer:"==有界=="})).data;
+  const cardPath="/review-cards/"+card.id;
+  const second=(await request("/review-cards","POST",{doc:id,question:"怎样拒绝任务？"})).data;
+  assert.equal((await request("/review-cards?doc="+id)).data.total,2);
+  assert.equal((await request("/review-cards?q="+encodeURIComponent("容量"))).data.total,1);
+  const ratings=await Promise.all(["MISS","PASS"].map(action=>request(cardPath+"/actions","POST",{action,version:0,requestId:randomUUID()},null)));
   assert.deepEqual(ratings.map((r) => r.status).sort(), [200, 409]);
   const answer = (await request("/ask", "POST", { text: title })).data;
   assert.equal(answer.ref, id);
@@ -159,7 +159,7 @@ try {
   assert(item.saved && item.notes === title && item.noteVersion === 1);
   assert(after.tasks.find((t) => t.id === created.id).completedOn);
   assert.equal(after.tasks.find((t) => t.id === created.id).content,taskBody);
-  assert(after.reviews.find((r) => r.doc === id).lastReviewed);
+  assert(after.reviews.find((r) => r.id === card.id).lastReviewed);
   assert(after.history.find((q) => q.ref === id));
   offline = true;
   for (const socket of sockets) socket.destroy();
@@ -171,7 +171,12 @@ try {
   assert.deepEqual(await state(), after, "数据库恢复后数据不一致");
   await request(doc, "DELETE");
   const final = await state();
-  for (const key of ["tasks", "docs", "reviews", "history"])
+  assert.equal(final.reviews.length,2);
+  assert(final.reviews.every(c=>c.doc===null));
+  assert.equal((await request(cardPath)).data.answer,"==有界==");
+  assert.equal((await request(cardPath+"/records")).data.total,1);
+  assert.equal((await request("/review-cards/export")).data.cards.length,2);
+  for (const key of ["tasks", "docs", "history"])
     assert.deepEqual(final[key], original[key]);
   console.log(
     "通过：并发去重、笔记版本、复习行锁、问答引用、进程重启持久化、断连 503 与恢复、级联删除",

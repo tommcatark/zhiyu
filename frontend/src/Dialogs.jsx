@@ -296,6 +296,13 @@ function TaskDetail({ task: t }) {
           </button>
         </>
       )}
+      <button
+        className="plain more"
+        onClick={() => show("review", { seed: t })}
+      >
+        <BookOpen />
+        加入复习中心
+      </button>
       <div className="actions">
         <button
           className="danger"
@@ -452,6 +459,138 @@ function TaskForm({ task: t, doc: d }) {
     </EntryForm>
   );
 }
+function ReviewForm() {
+  const { modal, topicList, today, mutate, close, notify, show } = useApp();
+  const { card, detail, seed } = modal;
+  const [linked, setLinked] = useState(
+    card
+      ? card.doc
+        ? { id: card.doc, title: card.sourceTitle }
+        : null
+      : detail || (seed?.doc ? { id: seed.doc, title: seed.docTitle } : null),
+  );
+  const [choose, setChoose] = useState(false);
+  const [answer, setAnswer] = useState(card?.answer ?? "");
+  const initial =
+    card?.question ??
+    seed?.title ??
+    (detail ? "如何用自己的话解释「" + detail.title + "」？" : "");
+  return (
+    <EntryForm
+      label={card ? "保存修改" : "加入复习"}
+      submit={(v) =>
+        mutate(
+          "/review-cards" + (card ? "/" + card.id : ""),
+          card ? "PUT" : "POST",
+          {
+            question: v.question,
+            weakness: v.weakness,
+            answer,
+            excerpt: v.excerpt,
+            doc: linked?.id ?? null,
+            topic: v.topic === "" ? null : Number(v.topic),
+            due: v.due || null,
+            version: card?.version,
+          },
+          (saved) => {
+            if (modal.onSaved) modal.onSaved(saved);
+            if (detail)
+              show("read", { doc: detail.id, detail, task: modal.task });
+            else if (seed) show("taskDetail", { task: seed.id });
+            else close();
+            notify(card ? "知识点已更新" : "已加入复习中心");
+          },
+        )
+      }
+    >
+      <label>
+        知识点或问题
+        <input
+          name="question"
+          required
+          maxLength={240}
+          defaultValue={initial}
+          placeholder="例如：线程池什么时候会创建非核心线程？"
+        />
+      </label>
+      <div className="row">
+        <label style={{ flex: 1, minWidth: 0 }}>
+          学习主题
+          <select name="topic" defaultValue={card?.topic ?? ""}>
+            <option value="">跟随资料或不分类</option>
+            {topicList.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!card && (
+          <label style={{ minWidth: 0, flex: 1 }}>
+            首次复习日期
+            <input type="date" name="due" required defaultValue={today} />
+          </label>
+        )}
+      </div>
+      <label>
+        还没掌握的地方（选填）
+        <textarea
+          name="weakness"
+          maxLength={2000}
+          defaultValue={card?.weakness ?? ""}
+          placeholder="哪一步容易混淆，或哪里还讲不清楚？"
+        />
+      </label>
+      <div className="task-material">
+        <div className="between">
+          关联资料（选填）
+          <button
+            type="button"
+            className="plain"
+            onClick={() => setChoose(!choose)}
+          >
+            {choose ? "收起" : linked ? "更换资料" : "选择资料"}
+          </button>
+        </div>
+        {linked && (
+          <div className="task-link">
+            <BookOpen />
+            <span>{linked.title}</span>
+            <button type="button" onClick={() => setLinked(null)}>
+              取消关联
+            </button>
+          </div>
+        )}
+        {choose && (
+          <MaterialPicker
+            select={(x) => {
+              setLinked(x);
+              setChoose(false);
+            }}
+          />
+        )}
+      </div>
+      <details
+        open={!!(card?.excerpt || modal.excerpt || seed?.content)}
+        className="review-excerpt"
+      >
+        <summary>原文摘录（选填）</summary>
+        <textarea
+          aria-label="原文摘录"
+          name="excerpt"
+          maxLength={8000}
+          defaultValue={card?.excerpt ?? modal.excerpt ?? seed?.content ?? ""}
+        />
+      </details>
+      <BodyEditor
+        label="参考答案与学习笔记（选填）"
+        body={answer}
+        onChange={setAnswer}
+      />
+    </EntryForm>
+  );
+}
+
 function Profile() {
   const { db, mutate, close, notify } = useApp(),
     p = db.profile;
@@ -480,6 +619,7 @@ function Profile() {
         onClick={async () => {
           try {
             const snapshot = await request("/workspace");
+            snapshot.reviewCenter = await request("/review-cards/export");
             const url = URL.createObjectURL(
               new Blob([JSON.stringify(snapshot, null, 2)], {
                 type: "application/json",
@@ -521,8 +661,7 @@ export function Dialogs() {
     settings: "设置",
     add: "添加资料",
     editDoc: "编辑资料",
-    review: "制作复习卡",
-    deleteReview: "移出复习？",
+    review: modal.card ? "编辑知识点" : "新增知识点",
     clearHistory: "清空全部问答记录？",
     bell: "今日提醒",
     search: "搜索知识库",
@@ -548,46 +687,13 @@ export function Dialogs() {
         </div>
         {x === "search" && <SearchBox />}
         {(x === "add" || x === "editDoc") && <Add doc={d} />}
-        {x === "review" && (
-          <EntryForm
-            label="加入复习"
-            submit={(v) =>
-              mutate("/reviews/" + d.id, "POST", v, () =>
-                show("read", { doc: d.id }),
-              )
-            }
-          >
-            <label>
-              回忆问题
-              <input
-                name="text"
-                maxLength={220}
-                defaultValue={"如何用自己的话解释「" + d.title + "」？"}
-                required
-              />
-            </label>
-            <p className="hint">
-              将先显示问题，查看答案时优先使用你的笔记，其次使用资料正文。
-            </p>
-          </EntryForm>
-        )}
-        {(x === "deleteReview" || x === "clearHistory") && (
+        {x === "review" && <ReviewForm />}
+        {x === "clearHistory" && (
           <EntryForm
             label="确认删除"
-            submit={() =>
-              mutate(
-                x === "clearHistory" ? "/history" : "/reviews/" + modal.doc,
-                "DELETE",
-                undefined,
-                close,
-              )
-            }
+            submit={() => mutate("/history", "DELETE", undefined, close)}
           >
-            <p>
-              {x === "deleteReview"
-                ? "只移除复习卡，保留原始资料和笔记。"
-                : "清空后无法恢复，知识库资料不受影响。"}
-            </p>
+            <p>清空后无法恢复，确认清空全部问答吗？</p>
           </EntryForm>
         )}
         {x === "taskDetail" && t && <TaskDetail task={t} />}
@@ -614,7 +720,7 @@ export function Dialogs() {
           >
             <p>
               {x === "delDoc"
-                ? "将同时删除关联的笔记、计划、复习卡和问答。"
+                ? "将同时删除关联的笔记、计划和问答。复习知识点与历史会保留，并解除资料关联。"
                 : t?.title}
             </p>
           </EntryForm>

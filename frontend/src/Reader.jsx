@@ -205,6 +205,34 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
   const { mutate, show, star, toggle, daily, db, go, close, error } = useApp();
   const target = t || daily.find((x) => x.doc === d.id);
   const reviewed = db.reviews.some((r) => r.doc === d.id);
+  const [excerpt, setExcerpt] = useState("");
+  useEffect(() => {
+    function capture() {
+      const selection = window.getSelection();
+      if (!selection?.rangeCount || selection.isCollapsed) return;
+      if (
+        body.current?.contains(selection.getRangeAt(0).commonAncestorContainer)
+      )
+        setExcerpt(selection.toString().trim());
+    }
+    document.addEventListener("selectionchange", capture);
+    return () => document.removeEventListener("selectionchange", capture);
+  }, []);
+  function makeCard(quote = "") {
+    if (
+      quote.length > 8000 &&
+      !window.confirm("选中内容超过 8000 字符，仅摘录前 8000 字，继续吗？")
+    )
+      return;
+    leave(() =>
+      show("review", {
+        doc: d.id,
+        detail: d,
+        task: t?.id,
+        excerpt: quote.slice(0, 8000),
+      }),
+    );
+  }
   const text = d.body || d.desc;
   const { outline, blocks } = useMemo(() => parseReading(text), [text]);
   const firstLevel = useMemo(
@@ -463,6 +491,22 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
           <div style={{ width: progress + "%" }} />
         </div>
       </div>
+      {!focus && excerpt && (
+        <div className="quote-actions">
+          <button onClick={() => makeCard(excerpt)}>
+            <Brain />
+            摘录并加入复习
+          </button>
+          <IconButton
+            icon={X}
+            label="取消摘录"
+            onClick={() => {
+              window.getSelection()?.removeAllRanges();
+              setExcerpt("");
+            }}
+          />
+        </div>
+      )}
       <div className="read-layout">
         {narrow && panel && (
           <button
@@ -549,16 +593,15 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
                     <PencilLine />
                     编辑资料
                   </button>
-                  <button
-                    onClick={() =>
-                      leave(() =>
-                        reviewed ? go(5) : show("review", { doc: d.id }),
-                      )
-                    }
-                  >
+                  <button onClick={() => makeCard()}>
                     <Brain />
-                    {reviewed ? "前往复习中心" : "制作复习卡"}
+                    制作复习卡
                   </button>
+                  {reviewed && (
+                    <button onClick={() => leave(() => go(5, d.id, "all"))}>
+                      前往复习中心
+                    </button>
+                  )}
                 </div>
               )}
             </div>

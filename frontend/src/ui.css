@@ -1435,19 +1435,6 @@ button:disabled {
 .modalBody > p {
   overflow-wrap: anywhere;
 }
-.reviewContent {
-  white-space: pre-wrap;
-  max-height: 44vh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-.reviewLink {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: left;
-  margin-top: 8px;
-  line-height: 1.65;
-}
 .fileInput input {
   font-size: 14px;
   background: #f8f7ff;

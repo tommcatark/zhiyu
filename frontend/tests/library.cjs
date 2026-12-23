@@ -58,6 +58,7 @@ test("首页统计按笔记、复习卡筛选知识库", async (t) => {
         json: { ...rest, stats, suggestions: [], references: [] },
       });
     }
+    if (url === "/api/review-cards") return route.fulfill({json:{items:[],total:0,page:1,pages:1}});
     if (url === "/api/documents") {
       const params = new URL(request.url()).searchParams;
       const scope = params.get("scope"),
@@ -141,6 +142,9 @@ test("首页统计按笔记、复习卡筛选知识库", async (t) => {
   await expectDocs(1, 2, 3, 4);
   await click("学习概览");
   await stat("复习卡");
+  await page.locator(".rc-head").waitFor();
+  await click("知识库");
+  await click("有复习卡");
   await expectDocs(2, 3);
   await click("主题二");
   await expectDocs(3);

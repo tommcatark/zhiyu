@@ -22,11 +22,11 @@ class ArchiveStarter {
             c.setAutoCommit(false);
             try {
                 s.execute("SET LOCAL lock_timeout='3s'");
-                s.execute("LOCK TABLE zhiyu.document, zhiyu.task, zhiyu.review, zhiyu.conversation, zhiyu.profile, zhiyu.topic IN SHARE ROW EXCLUSIVE MODE");
+                s.execute("LOCK TABLE zhiyu.document, zhiyu.task, zhiyu.review_card, zhiyu.conversation, zhiyu.profile, zhiyu.topic IN SHARE ROW EXCLUSIVE MODE");
                 try (var check = c.prepareStatement("""
                     SELECT (SELECT count(*) FROM zhiyu.document)=12
                        AND (SELECT count(*) FROM zhiyu.task)=3
-                       AND NOT EXISTS (SELECT 1 FROM zhiyu.review)
+                       AND NOT EXISTS (SELECT 1 FROM zhiyu.review_card)
                        AND NOT EXISTS (SELECT 1 FROM zhiyu.conversation)
                        AND (SELECT count(*) FROM zhiyu.document d
                          JOIN jsonb_array_elements(CAST(? AS jsonb)) WITH ORDINALITY AS f(item,n)

@@ -22,9 +22,9 @@ class VerifyWorkspace {
                 'content',content,'docTitle',(select title from zhiyu.document where id=task.document_id),
                 'doc',document_id,'min',minutes,'date',planned_on,'completedOn',completed_on)
                 ORDER BY planned_on,id) FROM zhiyu.task),'[]'::jsonb)
-              AND j->'reviews' = COALESCE((SELECT jsonb_agg(jsonb_build_object('doc',document_id,
+              AND j->'reviews' = COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'status',status,'doc',document_id,
                 'question',question,'due',due_on,'stage',stage,'lastReviewed',last_reviewed)
-                ORDER BY due_on,document_id) FROM zhiyu.review),'[]'::jsonb)
+                ORDER BY due_on,id) FROM zhiyu.review_card WHERE status<>'ARCHIVED'),'[]'::jsonb)
               AND j->'history' = COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'ref',document_id,
                 'question',question,'text',answer,'source',source) ORDER BY id DESC)
                 FROM (SELECT * FROM zhiyu.conversation ORDER BY id DESC LIMIT 100) h),'[]'::jsonb)

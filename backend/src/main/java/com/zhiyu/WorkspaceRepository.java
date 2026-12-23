@@ -29,10 +29,6 @@ class WorkspaceRepository {
             r.getObject("document_id", Long.class), r.getObject("planned_on", LocalDate.class),
             r.getInt("minutes"), r.getObject("completed_on", LocalDate.class),
             r.getString("content"), r.getString("doc_title"));
-    private static final RowMapper<Review> REVIEW = (r, i) -> new Review(r.getLong("document_id"),
-            r.getString("question"), r.getObject("due_on", LocalDate.class), r.getInt("stage"),
-            r.getObject("last_reviewed", LocalDate.class));
-
     private long insert(String sql, Object... values) {
         var keys = new GeneratedKeyHolder();
         db.update(connection -> {
@@ -118,7 +114,7 @@ class WorkspaceRepository {
             case "all" -> "1=1";
             case "saved" -> "d.saved";
             case "notes" -> HAS_NOTES;
-            case "reviews" -> "exists (select 1 from zhiyu.review r where r.document_id=d.id)";
+            case "reviews" -> "exists (select 1 from zhiyu.review_card r where r.document_id=d.id and r.status<>'ARCHIVED')";
             default -> throw new IllegalArgumentException("无效的资料范围");
         };
         if (cat>=0) {
@@ -242,27 +238,5 @@ class WorkspaceRepository {
 
     void clearHistory() {
         db.update("delete from zhiyu.conversation");
-    }
-
-    List<Review> reviews() {
-        return db.query("select * from zhiyu.review order by due_on,document_id",REVIEW);
-    }
-
-    void review(long id, String question, LocalDate date) {
-        db.update("insert into zhiyu.review(document_id,question,due_on) values(?,?,?)",id,question,date);
-    }
-
-    Review lockReview(long id) {
-        return db.query("select * from zhiyu.review where document_id=? for update",REVIEW,id)
-                .stream().findFirst().orElseThrow();
-    }
-
-    void rate(long id, LocalDate today, int stage, LocalDate next) {
-        requireRow(db.update("update zhiyu.review set due_on=?,stage=?,last_reviewed=? where document_id=?",
-                next,stage,today,id));
-    }
-
-    void removeReview(long id) {
-        requireRow(db.update("delete from zhiyu.review where document_id=?",id));
     }
 }

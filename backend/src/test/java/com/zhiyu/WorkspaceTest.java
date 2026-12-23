@@ -7,6 +7,9 @@ import static com.zhiyu.Models.*;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
+import com.zhiyu.review.ReviewService;
+import com.zhiyu.review.ReviewModels.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,6 +30,14 @@ import org.springframework.transaction.annotation.Transactional;
 class WorkspaceTest {
     @Autowired WorkspaceService service;
     @Autowired MockMvc mvc;
+    @Autowired ReviewService reviews;
+
+    private Card card(Long doc,String title) {
+        return reviews.save(null,new Input(title,"薄弱点","**参考**","摘录",doc,null,null,null));
+    }
+    private Action action(Card c,String name) {
+        return new Action(name,c.version(),null,UUID.randomUUID());
+    }
     private Document create() {
         return service.save(null,new Material("Java 线程池","线程池的任务队列","",-1));
     }
@@ -126,10 +137,12 @@ class WorkspaceTest {
     @Test void deletingDocumentCascades(){
         long id=create().id();
         service.savePlan(null,new Plan("今日",id,LocalDate.now(),20,null));
-        service.createReview(id,new Question("解释原理"));
+        card(id,"解释原理");
         service.deleteDoc(id);
         var all=service.snapshot();
-        assertTrue(all.docs().isEmpty() && all.tasks().isEmpty() && all.reviews().isEmpty());
+        assertTrue(all.docs().isEmpty() && all.tasks().isEmpty());
+        assertNull(all.reviews().get(0).doc());
+        assertEquals("摘录",reviews.get(all.reviews().get(0).id()).excerpt());
     }
 
     @Test void taskCompletionAndUndo(){
@@ -149,7 +162,7 @@ class WorkspaceTest {
     @Test void unknownDocumentCannotBeScheduledOrReviewed() {
         var plan=new Plan("学习",999999L,LocalDate.now(),20,null);
         assertThrows(java.util.NoSuchElementException.class,()->service.savePlan(null,plan));
-        assertThrows(java.util.NoSuchElementException.class,()->service.createReview(999999L,new Question("问题")));
+        assertThrows(java.util.NoSuchElementException.class,()->card(999999L,"问题"));
     }
 
     @Test void taskContentCanBeEditedPreservedAndCleared() {
@@ -178,12 +191,39 @@ class WorkspaceTest {
     }
 
     @Test void reviewIsScheduledOnce(){
-        long id=create().id();
-        service.createReview(id,new Question("为什么会积压？"));
-        service.rate(id,new Rating(true));
-        var review=service.snapshot().reviews().get(0);
-        assertEquals(review.lastReviewed().plusDays(1),review.due());
-        assertThrows(IllegalStateException.class,()->service.rate(id,new Rating(false)));
+        var first=card(null,"独立问题");
+        var rate=action(first,"PASS");
+        var next=reviews.act(first.id(),rate);
+        assertEquals(next.lastReviewed().plusDays(1),next.due());
+        assertEquals(1,next.stage());
+        assertEquals(next,reviews.act(first.id(),rate));
+        assertThrows(IllegalStateException.class,()->reviews.act(first.id(),action(next,"MISS")));
+        assertEquals(1,reviews.history(first.id(),1).total());
+        assertTrue(service.snapshot().tasks().isEmpty());
+    }
+
+    @Test void independentSchedulesAndHistory(){
+        var doc=create();
+        var a=card(doc.id(),"队列");
+        var b=card(doc.id(),"拒绝策略");
+        assertEquals(2,reviews.list("all","薄弱点",null,doc.id(),null,1).total());
+        var master=reviews.act(a.id(),action(a,"MASTER"));
+        var archived=reviews.act(master.id(),action(master,"ARCHIVE"));
+        assertEquals(1,service.snapshot().reviews().size());
+        var restored=reviews.act(archived.id(),action(archived,"RESTORE"));
+        assertEquals("ACTIVE",restored.status());
+        assertEquals(3,reviews.history(a.id(),1).total());
+        assertEquals(b,reviews.get(b.id()));
+        assertThrows(IllegalStateException.class,()->reviews.act(a.id(),action(a,"PASS")));
+    }
+
+    @Test void earlyAndInvalidReviews(){
+        var c=card(null,"复习");
+        var later=reviews.act(c.id(),new Action("RESCHEDULE",0L,c.due().plusDays(3),UUID.randomUUID()));
+        assertThrows(IllegalStateException.class,()->reviews.act(c.id(),action(later,"PASS")));
+        assertThrows(IllegalArgumentException.class,()->card(null," "));
+        assertEquals(1,reviews.list("later","",null,null,later.due(),1).total());
+        assertTrue(service.snapshot().tasks().isEmpty());
     }
 
     @Test void profileAndTopics(){
@@ -203,7 +243,7 @@ class WorkspaceTest {
         var first=service.save(null,new Material("资料0","x".repeat(500)+"罕见片段","",0));
         service.notes(first.id(),"测试%_笔记",0L);
         service.bookmark(first.id(),true);
-        service.createReview(first.id(),new Question("如何复习"));
+        card(first.id(),"如何复习");
         for(int i=1;i<=24;i++) {
             var d=service.save(null,new Material("资料"+i,"文本","",i%2));
             if(i==1)service.notes(d.id()," \n\t　",0L);

@@ -14,6 +14,9 @@
 
 - V5 为 `zhiyu.task` 增加 `content TEXT NOT NULL DEFAULT ''`。旧记录的学习内容默认为空。只修改正式任务表，跨库同步任务内容时需将相应中转表和字段映射同步更新。
 
+- V6 将原 review 逐行复制到 review_card，按原资料编号生成稳定 UUID，核对数量后解除旧外键。旧表只保留为升级快照，工作区读写已改用新表。升级前请停止旧版写入、备份并同步更新两台主机，升级后不再用旧接口写入。
+- 新复习数据中转需要单独配置 review_card 和 review_record，先同步资料与主题，再同步知识点及历史。请先确认两端旧资料编号及内容一致，勿直接用旧 review 表覆盖。PostgreSQL 更新卡片时自动增加 version 并刷新 update_time；历史按事件 UUID 去重。
+
 ## 表与关联
 
 | 表 | 主键及关键字段 | 约束与用途 |
@@ -22,10 +25,11 @@
 | topic | id、name、color、icon | 4 固定为其他资料，其余主题可增删改，删除时在同一事务中转移资料 |
 | document | id、topic_id、title、title_key、url、body、saved、notes、note_version | topic_id 关联主题。标题转为小写后与链接组合唯一。相同标题且都无链接也视为重复。每篇资料只有一份当前笔记 |
 | task | id、title、content、document_id、planned_on、minutes、completed_on | 可不关联资料。同一资料同一天至多一项计划。完成日期为空表示未完成 |
-| review | document_id、question、due_on、stage、last_reviewed | 一篇资料最多一张复习卡。评分时对该行加锁，阻止同一天重复推进 |
+| review_card | id、document_id、topic_id、question、weakness、answer、excerpt、source_title、status、stage、due_on、last_reviewed、version | 资料和主题可选，删除来源仅解除关联；按计划、掌握、归档管理 |
+| review_record | id、card_id、question、action、before_stage、after_stage、before_due、after_due、rated_on、occurred_at | 操作历史。正式评分按卡片与业务日期唯一，其余操作 rated_on 为空 |
 | conversation | id、question、answer、source、document_id、asked_at | 未命中时资料引用可为空。页面展示最近 100 条，清空操作覆盖全部历史 |
 
-`document.topic_id`、`task.planned_on`、`task.completed_on`、`review.due_on` 和 `conversation.document_id` 均有索引。任务的组合唯一索引以 document_id 开头。删除资料会级联删除相关计划、复习卡、问答，笔记随资料一同删除。
+`document.topic_id`、`task.planned_on`、`task.completed_on`、`review_card.due_on` 和 `conversation.document_id` 均有索引。任务的组合唯一索引以 document_id 开头。删除资料会级联删除相关计划和问答，笔记随资料一同删除。
 
 工作区快照在只读可重复读事务中获取。笔记写入同时匹配资料 ID 和 note_version，成功时版本加一。版本冲突返回 409。外部模型调用不占用数据库事务。业务日期按上海时区记录，前端按浏览器本地日期展示今日计划。
 

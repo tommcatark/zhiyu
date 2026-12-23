@@ -14,7 +14,12 @@ import { parseReading } from "./reading.mjs";
 import { TextBlocks } from "./ReadingBlocks";
 import "./editor.css";
 
-export function BodyEditor({ body, onChange, busy }) {
+export function BodyEditor({
+  body,
+  onChange,
+  busy,
+  label = "正文或笔记（选填）",
+}) {
   const popup = useRef(null),
     small = useRef(null),
     big = useRef(null);
@@ -124,7 +129,7 @@ export function BodyEditor({ body, onChange, busy }) {
   return (
     <>
       <div className="bodyLabel">
-        <label htmlFor="body">正文或笔记（选填）</label>
+        <label htmlFor="body">{label}</label>
         <button
           type="button"
           disabled={busy}
@@ -149,7 +154,7 @@ export function BodyEditor({ body, onChange, busy }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="editTop">
-          <b>资料正文</b>
+          <b>{label}</b>
           <div className="viewToggle">
             {["编辑", "排版预览"].map((name, i) => {
               const Icon = i ? Eye : PencilLine;
@@ -198,7 +203,10 @@ export function BodyEditor({ body, onChange, busy }) {
           </div>
         )}
         <div className="editFoot">
-          <span>{body.length.toLocaleString("zh-CN")} / {MAX_BODY_LENGTH.toLocaleString("zh-CN")} 字符</span>
+          <span>
+            {body.length.toLocaleString("zh-CN")} /{" "}
+            {MAX_BODY_LENGTH.toLocaleString("zh-CN")} 字符
+          </span>
           <small>收起后请在资料表单保存</small>
           <button className="primary" type="button" onClick={collapse}>
             <Check />

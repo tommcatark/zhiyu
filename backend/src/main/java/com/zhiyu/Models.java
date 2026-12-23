@@ -1,6 +1,7 @@
 package com.zhiyu;
 
 import java.time.LocalDate;
+import com.zhiyu.review.ReviewModels.Summary;
 import java.util.List;
 
 final class Models {
@@ -13,7 +14,7 @@ final class Models {
     record TopicStats(int cat, long count, long saved, long notes, long minutes) {}
     record Link(long id, String title) {}
     record Overview(Profile profile, List<Topic> topics, List<TopicStats> stats, List<Task> tasks,
-                    List<Review> reviews, List<Exchange> history, List<Link> references,
+                    List<Summary> reviews, List<Exchange> history, List<Link> references,
                     List<Link> suggestions, boolean aiEnabled) {}
     record Material(String title, String body, String url, Integer cat) {}
     record Mark(Boolean saved) {}
@@ -25,11 +26,9 @@ final class Models {
     record Profile(String name, List<String> topics) {}
     record Topic(int id, String name, String color, String icon) {}
     record TopicInput(String name, String color, String icon) {}
-    record Review(long doc, String question, LocalDate due, int stage, LocalDate lastReviewed) {}
-    record Rating(Boolean remembered) {}
     record Exchange(long id, String question, String text, Long ref, String source) {}
     record Workspace(Profile profile, List<Document> docs, List<Task> tasks, boolean aiEnabled,
-                     List<Review> reviews, List<Exchange> history, List<Topic> topics) {}
+                     List<Summary> reviews, List<Exchange> history, List<Topic> topics) {}
     record Question(String text) {}
     record Answer(String text, Long ref, String source) {}
 }

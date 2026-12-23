@@ -15,7 +15,7 @@
 | PUT /documents/{id} | 同上 | 更新后的资料，保留收藏和笔记 |
 | PUT /documents/{id}/notes | notes、noteVersion | notes 和递增后的 noteVersion |
 | PUT /documents/{id}/bookmark | saved 布尔值 | 更新收藏状态 |
-| DELETE /documents/{id} | 无 | 删除资料及其关联记录 |
+| DELETE /documents/{id} | 无 | 删除资料及其关联记录，保留复习卡和复习历史，解除卡片与资料的关联 |
 | POST /tasks | title、doc、date、min、content | doc 可为空。content 为选填纯文本，最多 8000 字符，保留换行。返回任务含 content 和关联资料标题 docTitle |
 | PUT /tasks/{id} | 同上 | content 省略或传 null 时保留原文，传空字符串清空。doc 传 null 可取消关联 |
 | PUT /tasks/{id}/completion | done 布尔值 | 完成或撤销 |
@@ -25,9 +25,13 @@
 | DELETE /topics/{id} | 无 | 资料转至「其他资料」，保留笔记和关联记录 |
 
 工作区的 topics 按 id 排列，含系统主题 4。profile.topics 是不含系统主题的名称列表，不能用作编号。icon 可选 folder、book、brain、coffee、code、layers、globe、music、pen、flask、chart、star。
-| POST /reviews/{id} | text | 为资料创建复习卡，路径参数是资料 ID |
-| PUT /reviews/{id} | remembered 布尔值 | 评分并排期，未到期返回 409 |
-| DELETE /reviews/{id} | 无 | 仅移出复习 |
+| GET /review-cards | scope、cat、doc、date、q、page | 按到期日和 UUID 分页，每页 12 项。scope 支持 due、later、mastered、all（默认，不含归档）、archived。日期筛选只查询进行中的知识点。 |
+| POST /review-cards | question、weakness、answer、excerpt、doc、topic、due | 仅问题必填（240 字符）。薄弱点、答案、摘录分别上限 2000、35000、8000。首次复习默认上海当天。 |
+| GET /review-cards/{id} | 卡片 UUID | 详情，关联资料可为空 |
+| PUT /review-cards/{id} | 完整可编辑内容、version | 修改正文与关联。改期单独提交 |
+| POST /review-cards/{id}/actions | action、requestId（UUID）、version、due（改期时） | MISS、HINT、PASS、MASTER、RESTART、ARCHIVE、RESTORE、RESCHEDULE。正式评分同卡每天一次，过期版本返回 409。 |
+| GET /review-cards/{id}/records | page | 分页查看复习记录 |
+| GET /review-cards/export | 无 | 全部知识点（含归档）与复习记录 |
 | POST /ask | text | text、ref、source，ref 指向命中资料 |
 | DELETE /history | 无 | 清空全部问答历史 |
 

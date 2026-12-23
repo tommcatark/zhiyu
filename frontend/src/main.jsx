@@ -67,7 +67,7 @@ function Shell() {
             <button
               key={i}
               className={"nav category " + (filter === i ? "chosen" : "")}
-              onClick={() => go(1, i, scope)}
+              onClick={() => go(1, i, page === 1 ? scope : "all")}
             >
               <TopicIcon topic={topicMap[i]} />
               <span title={x}>{x}</span>
@@ -229,6 +229,7 @@ function Chat() {
   );
 }
 function App() {
+  const [reviewDoc, setReviewDoc] = useState(null);
   const [db, setDb] = useState(null),
     [error, setError] = useState(""),
     [planDate, setPlanDate] = useState(""),
@@ -276,7 +277,8 @@ function App() {
     setPage(next);
     setPlanDate("");
     setScope(libraryScope);
-    setFilter(category);
+    setReviewDoc(next === 5 && category > 0 ? category : null);
+    setFilter(next === 5 ? -1 : category);
     document.body.classList.remove("menu");
     window.scrollTo(0, 0);
   };
@@ -404,6 +406,8 @@ function App() {
       value={{
         db,
         topicList,
+        reviewDoc,
+        setReviewDoc,
         topicMap,
         scope,
         filter,

@@ -82,13 +82,4 @@ class WorkspaceController {
 
     @DeleteMapping("/history")
     void clearHistory() { service.clearHistory(); }
-
-    @PostMapping("/reviews/{id}")
-    void review(@PathVariable long id,@RequestBody Question input) { service.createReview(id,input); }
-
-    @PutMapping("/reviews/{id}")
-    void rate(@PathVariable long id,@RequestBody Rating input) { service.rate(id,input); }
-
-    @DeleteMapping("/reviews/{id}")
-    void removeReview(@PathVariable long id) { service.removeReview(id); }
 }
