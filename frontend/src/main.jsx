@@ -1,3 +1,4 @@
+import { Chat } from "./Chat";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -7,9 +8,6 @@ import {
   SlidersHorizontal,
   Bell,
   Search,
-  Sparkles,
-  SendHorizontal,
-  BookOpen,
 } from "lucide-react";
 import {
   Context,
@@ -17,7 +15,6 @@ import {
   Art,
   IconButton,
   dateKey,
-  Empty,
   pages,
   TopicIcon,
   glyph,
@@ -134,100 +131,6 @@ function Shell() {
     </>
   );
 }
-function Chat() {
-  const { db, chat, ask, waiting, show } = useApp();
-  const scroll = useRef();
-  useEffect(() => {
-    scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [chat, waiting]);
-  return (
-    <section className="panel chat">
-      <div className="between">
-        <h2>
-          <Sparkles />
-          向知识库提问
-        </h2>
-        {chat.length > 0 && (
-          <button
-            className="small"
-            disabled={waiting}
-            onClick={() => show("clearHistory")}
-          >
-            清空记录
-          </button>
-        )}
-      </div>
-      <p className="hint pad">
-        {db.aiEnabled
-          ? "将问题和命中资料片段发送给已配置的模型。请勿输入敏感信息。"
-          : "当前使用本地关键词检索，显示资料或笔记原文。未配置大模型。"}
-      </p>
-      {db.total > 0 && (
-        <div className="filters">
-          {db.suggestions.map((d) => (
-            <button key={d.id} disabled={waiting} onClick={() => ask(d.title)}>
-              {d.title}
-            </button>
-          ))}
-        </div>
-      )}
-      <div ref={scroll} className="convo" aria-live="polite">
-        {chat.length ? (
-          chat.map((m, i) => {
-            const d = db.references.find((x) => x.id === m.ref);
-            return (
-              <div key={i} className={"bubble " + (m.mine ? "me" : "")}>
-                {m.source && <div className="muted">{m.source}</div>}
-                {m.text}
-                {d && (
-                  <div style={{ marginTop: 10 }}>
-                    <button
-                      className="plain"
-                      onClick={() => show("read", { doc: d.id })}
-                    >
-                      <BookOpen />
-                      {d.title}
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })
-        ) : (
-          <Empty>
-            {db.total
-              ? "输入资料标题或笔记中的关键词，查找相关内容"
-              : "知识库还是空的，添加资料后就能检索正文和笔记"}
-          </Empty>
-        )}
-        {waiting && <div className="hint">正在查询…</div>}
-      </div>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = e.currentTarget;
-          ask(f.question.value);
-          f.reset();
-        }}
-      >
-        <input
-          id="question"
-          disabled={!db.total}
-          name="question"
-          maxLength={200}
-          required
-          aria-label="问题"
-          placeholder="输入一个问题…"
-        />
-        <button disabled={waiting || !db.total} className="primary">
-          <SendHorizontal />
-          提问
-        </button>
-      </form>
-    </section>
-  );
-}
 function App() {
   const [reviewDoc, setReviewDoc] = useState(null);
   const [db, setDb] = useState(null),
@@ -239,8 +142,6 @@ function App() {
   const [modal, setModal] = useState(null),
     [today, setToday] = useState(dateKey(new Date())),
     [toast, setToast] = useState("");
-  const [chat, setChat] = useState([]),
-    [waiting, setWaiting] = useState(false);
   const timer = useRef(),
     queue = useRef(Promise.resolve());
   const show = (type, params = {}) => {
@@ -296,12 +197,6 @@ function App() {
       total: snapshot.stats.reduce((n, t) => n + t.count, 0),
     });
     setFilter((id) => (snapshot.topics.some((t) => t.id === id) ? id : -1));
-    setChat(
-      snapshot.history
-        .slice()
-        .reverse()
-        .flatMap((item) => [{ mine: true, text: item.question }, item]),
-    );
   }
   function mutate(path, method, data, success) {
     // 顺序提交，避免较早的响应覆盖新修改。
@@ -355,21 +250,6 @@ function App() {
       window.removeEventListener("keydown", key);
     };
   }, []);
-  async function ask(text) {
-    if (waiting || !text.trim() || !db.total) return;
-    setChat((c) => [...c, { mine: true, text }]);
-    setWaiting(true);
-    try {
-      await request("/ask", "POST", { text });
-      const synced = queue.current.then(refresh);
-      queue.current = synced.catch(() => false);
-      await synced;
-    } catch (e) {
-      setChat((c) => [...c, { text: e.message }]);
-    } finally {
-      setWaiting(false);
-    }
-  }
   if (!db)
     return (
       <div className="empty">
@@ -426,9 +306,6 @@ function App() {
         star,
         error,
         mutate,
-        chat,
-        waiting,
-        ask,
         notify,
       }}
     >

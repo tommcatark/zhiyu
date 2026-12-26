@@ -17,6 +17,11 @@
 - V6 将原 review 逐行复制到 review_card，按原资料编号生成稳定 UUID，核对数量后解除旧外键。旧表只保留为升级快照，工作区读写已改用新表。升级前请停止旧版写入、备份并同步更新两台主机，升级后不再用旧接口写入。
 - 新复习数据中转需要单独配置 review_card 和 review_record，先同步资料与主题，再同步知识点及历史。请先确认两端旧资料编号及内容一致，勿直接用旧 review 表覆盖。PostgreSQL 更新卡片时自动增加 version 并刷新 update_time；历史按事件 UUID 去重。
 
+- V7 新增三张问答表，将 conversation 的每条旧问答导入独立历史会话，保留原表。PostgreSQL 删除资料时解除引用，已保存的回答与原文快照仍会保留。
+- 两台主机均需升级。中转时先同步主题、资料，再依次同步 chat_session、chat_message（按会话内 seq 顺序）、chat_citation，按 UUID 合并，保留源 update_time。新表使用带时区时间戳和更新触发器。归档保留所有消息；同一会话请避免两台机器同时编辑。中间库不会自动升级。
+
+- V8 为 chat_message 增加 scope、document_id、topic_id、include_notes、scope_title。按原会话回填存量消息，PostgreSQL 更新触发器会刷新这些消息的 update_time。同步前请在两台主机和中转表补齐字段，按 UUID 更新已有行。历史消息的资料编号、主题编号和名称仅用于快照，不随来源删除而丢失。chat_session 中的设置代表最近一次提交的选择。
+
 ## 表与关联
 
 | 表 | 主键及关键字段 | 约束与用途 |
@@ -27,7 +32,10 @@
 | task | id、title、content、document_id、planned_on、minutes、completed_on | 可不关联资料。同一资料同一天至多一项计划。完成日期为空表示未完成 |
 | review_card | id、document_id、topic_id、question、weakness、answer、excerpt、source_title、status、stage、due_on、last_reviewed、version | 资料和主题可选，删除来源仅解除关联；按计划、掌握、归档管理 |
 | review_record | id、card_id、question、action、before_stage、after_stage、before_due、after_due、rated_on、occurred_at | 操作历史。正式评分按卡片与业务日期唯一，其余操作 rated_on 为空 |
-| conversation | id、question、answer、source、document_id、asked_at | 未命中时资料引用可为空。页面展示最近 100 条，清空操作覆盖全部历史 |
+| conversation | id、question、answer、source、document_id、asked_at | 保留旧版单轮接口记录，V7 后新会话独立保存 |
+| chat_session | id、title、scope、document_id、topic_id、include_notes、archived | 检索范围、笔记授权与归档 |
+| chat_message | id、session_id、seq、request_id、question_id、content、status | 会话内序号唯一，请求编号唯一，保留中断记录 |
+| chat_citation | id、message_id、ordinal、document_id、title、excerpt | 消息内编号唯一，原文快照可独立保留 |
 
 `document.topic_id`、`task.planned_on`、`task.completed_on`、`review_card.due_on` 和 `conversation.document_id` 均有索引。任务的组合唯一索引以 document_id 开头。删除资料会级联删除相关计划和问答，笔记随资料一同删除。
 

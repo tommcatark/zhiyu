@@ -1,3 +1,4 @@
+import { Chat } from "./Chat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -201,10 +202,12 @@ function Settings({ prefs, change }) {
   );
 }
 
-export function Reader({ doc: d, task: t, openNotes = false }) {
+export function Reader({ doc: d, task: t, openNotes = false, citation }) {
   const { mutate, show, star, toggle, daily, db, go, close, error } = useApp();
   const target = t || daily.find((x) => x.doc === d.id);
   const reviewed = db.reviews.some((r) => r.doc === d.id);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiSelection, setAiSelection] = useState("");
   const [excerpt, setExcerpt] = useState("");
   useEffect(() => {
     function capture() {
@@ -265,7 +268,7 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
     function resize() {
       setNarrow(media.matches);
       setSide((current) =>
-        current === "notes"
+        current === "notes" || current === "ai"
           ? current
           : media.matches || !outline.length
             ? null
@@ -363,6 +366,67 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
       if (ok && dirty.current) return;
     }
     action();
+  }
+
+  function askAI(quote = "") {
+    if (quote.length > 3000) {
+      window.alert("请选择不超过 3000 字的内容");
+      return;
+    }
+    setAiSelection(quote);
+    setExcerpt("");
+    window.getSelection()?.removeAllRanges();
+    setAiOpen(true);
+    setSide("ai");
+  }
+  function locate(ref) {
+    if (!ref?.excerpt) return;
+    if (ref.kind === "NOTES") {
+      setSide("notes");
+      const box = dialog.current.querySelector("#notes");
+      const at = box.value.indexOf(ref.excerpt);
+      if (at < 0) {
+        setStatus("原笔记已修改，未找到原文");
+        return;
+      }
+      requestAnimationFrame(() => {
+        box.focus();
+        box.setSelectionRange(at, at + ref.excerpt.length);
+      });
+      return;
+    }
+    if (narrow) setSide(null);
+    requestAnimationFrame(() => {
+      const clean = (x) => x.replace(/[\s*#_~|>=\x60]+/g, "");
+      const sample = clean(ref.excerpt).slice(0, 40);
+      const node = [...body.current.children].find((n) => {
+        const value = clean(n.textContent);
+        return (
+          value &&
+          sample &&
+          (value.includes(sample) || sample.startsWith(value))
+        );
+      });
+      if (node) {
+        node.scrollIntoView({ block: "center" });
+        node.animate(
+          [
+            { backgroundColor: "#fed87888" },
+            { backgroundColor: "transparent" },
+          ],
+          { duration: 3000 },
+        );
+      } else window.alert("资料内容可能已变化，未定位到该片段。");
+    });
+  }
+  useEffect(() => {
+    if (citation) locate(citation);
+  }, [citation]);
+  function appendAnswer(content) {
+    const box = dialog.current.querySelector("#notes");
+    box.value = content;
+    note(content);
+    setSide("notes");
   }
   const back = () => (t ? show("taskDetail", { task: t.id }) : close());
   function escape(e) {
@@ -493,6 +557,7 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
       </div>
       {!focus && excerpt && (
         <div className="quote-actions">
+          <button onClick={() => askAI(excerpt)}>选段问 AI</button>
           <button onClick={() => makeCard(excerpt)}>
             <Brain />
             摘录并加入复习
@@ -593,6 +658,7 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
                     <PencilLine />
                     编辑资料
                   </button>
+                  <button onClick={() => askAI()}>问 AI</button>
                   <button onClick={() => makeCard()}>
                     <Brain />
                     制作复习卡
@@ -631,6 +697,22 @@ export function Reader({ doc: d, task: t, openNotes = false }) {
             )}
           </article>
         </div>
+        {aiOpen && (
+          <section hidden={panel !== "ai"} className="read-sidebar reader-ai">
+            <Chat
+              reader={{
+                doc: d,
+                selection: aiSelection,
+                clear: () => setAiSelection(""),
+                leave,
+                append: appendAnswer,
+                currentNote: () => dialog.current.querySelector("#notes").value,
+                locate,
+                close: () => setSide(null),
+              }}
+            />
+          </section>
+        )}
         <section
           className="read-sidebar read-notes"
           hidden={panel !== "notes"}

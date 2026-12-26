@@ -351,13 +351,16 @@ const { chromium } = require("playwright"),
     const path = await (await download).path();
     assert.deepEqual(
       JSON.parse(require("node:fs").readFileSync(path, "utf8")),
-      {...await state(),reviewCenter:await fetch(base+"/api/review-cards/export").then(r=>r.json())},
+      {...await state(),chat:await fetch(base+"/api/chat/export").then(r=>r.json()),reviewCenter:await fetch(base+"/api/review-cards/export").then(r=>r.json())},
     );
     await btn("取消");
     await waitClose();
-    await btn("清空记录");
-    await save();
-    await waitClose();
+    await btn("归档");
+    await p.locator(".ai-empty").waitFor();
+    await btn("最近对话 · 查看归档");
+    await p.locator(".ai-session").first().click();
+    await btn("恢复");
+    await p.locator(".ai-empty").waitFor();
     await btn("学习计划");
     await btn("添加任务");
     const minutes = () => p.inputValue('input[name="min"]');

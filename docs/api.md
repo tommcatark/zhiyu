@@ -33,7 +33,7 @@
 | GET /review-cards/{id}/records | page | 分页查看复习记录 |
 | GET /review-cards/export | 无 | 全部知识点（含归档）与复习记录 |
 | POST /ask | text | text、ref、source，ref 指向命中资料 |
-| DELETE /history | 无 | 清空全部问答历史 |
+| DELETE /history | 无 | 清空旧版单轮记录，不影响新版会话 |
 
 ## 资料分页
 
@@ -73,3 +73,20 @@
 | 503 | 数据库暂时无法使用，恢复后可重试读取，写入前先核实是否已生效 |
 
 本地问答按关键词检索资料和笔记。外部模型配置齐全时，仅发送问题及命中片段。模型不可用时返回本地摘录。
+
+## 多轮问答
+
+每次提问分别记录问题和回答的范围快照。模式、资料、主题或笔记权限变更时，历史记录仍显示，后端只读取最近连续相同范围内的上下文。
+
+新前端使用 /api/chat 下的接口，旧版 /api/ask 与 /api/history 只处理旧版记录。新版会话独立加载，导出 JSON 的 chat 包含已归档会话。
+
+| 路径 | 行为 |
+|---|---|
+| GET /api/chat/capabilities | 模型配置状态、模型名称及本进程最近调用结果 |
+| GET /api/chat/sessions | 按最近更新排序，包含归档 |
+| POST /api/chat/sessions | title、scope（ALL、GENERAL、TOPIC、DOC）。TOPIC 传 topic，DOC 传 doc，可选 notes，默认关闭。返回 UUID |
+| PATCH /api/chat/sessions/{id} | title 或 archived |
+| GET /api/chat/sessions/{id}/messages | 可选 before（不含该序号），最多 40 条，按升序返回，refs 为引用 |
+| POST /api/chat/sessions/{id}/messages | requestId 为唯一 UUID。text 最长 4000 字，DOC 可带 selection（最多 3000 字）。可带 range 对象（scope、doc、topic、notes，校验规则同创建会话）。省略 range 时沿用会话最近一次设置。重新生成时 retry 为原问题 UUID，使用当前范围，仅在指向原资料时沿用选段。SSE 的 data 包含 type 和 data，事件为 start、delta、done 或 failed。完成后重新加载消息以获取状态与引用 |
+| POST /api/chat/requests/{id}/cancel | 按 requestId 请求停止 |
+| GET /api/chat/export | sessions、messages、citations 的一致性快照 |

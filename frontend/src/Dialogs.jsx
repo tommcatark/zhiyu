@@ -193,7 +193,7 @@ function Add({ doc }) {
     </EntryForm>
   );
 }
-function MaterialPicker({ select }) {
+export function MaterialPicker({ select }) {
   const { db } = useApp();
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
@@ -470,7 +470,7 @@ function ReviewForm() {
       : detail || (seed?.doc ? { id: seed.doc, title: seed.docTitle } : null),
   );
   const [choose, setChoose] = useState(false);
-  const [answer, setAnswer] = useState(card?.answer ?? "");
+  const [answer, setAnswer] = useState(card?.answer ?? modal.answer ?? "");
   const initial =
     card?.question ??
     seed?.title ??
@@ -496,7 +496,7 @@ function ReviewForm() {
             if (modal.onSaved) modal.onSaved(saved);
             if (detail)
               show("read", { doc: detail.id, detail, task: modal.task });
-            else if (seed) show("taskDetail", { task: seed.id });
+            else if (seed?.id) show("taskDetail", { task: seed.id });
             else close();
             notify(card ? "知识点已更新" : "已加入复习中心");
           },
@@ -619,6 +619,7 @@ function Profile() {
         onClick={async () => {
           try {
             const snapshot = await request("/workspace");
+            snapshot.chat = await request("/chat/export");
             snapshot.reviewCenter = await request("/review-cards/export");
             const url = URL.createObjectURL(
               new Blob([JSON.stringify(snapshot, null, 2)], {
@@ -635,7 +636,7 @@ function Profile() {
           }
         }}
       >
-        导出学习记录（含最近 100 条问答）
+        导出学习记录（含全部新版会话和归档）
       </button>
     </EntryForm>
   );
@@ -654,7 +655,14 @@ export function Dialogs() {
     return () => node.close();
   }, []);
   if (x === "read" && d)
-    return <Reader doc={d} task={t} openNotes={modal.openNotes} />;
+    return (
+      <Reader
+        doc={d}
+        task={t}
+        openNotes={modal.openNotes}
+        citation={modal.citation}
+      />
+    );
   const pending = daily.filter((t) => !t.completedOn);
   const title = {
     topics: "管理学习主题",
@@ -662,7 +670,6 @@ export function Dialogs() {
     add: "添加资料",
     editDoc: "编辑资料",
     review: modal.card ? "编辑知识点" : "新增知识点",
-    clearHistory: "清空全部问答记录？",
     bell: "今日提醒",
     search: "搜索知识库",
     read: "正在加载资料…",
@@ -688,14 +695,7 @@ export function Dialogs() {
         {x === "search" && <SearchBox />}
         {(x === "add" || x === "editDoc") && <Add doc={d} />}
         {x === "review" && <ReviewForm />}
-        {x === "clearHistory" && (
-          <EntryForm
-            label="确认删除"
-            submit={() => mutate("/history", "DELETE", undefined, close)}
-          >
-            <p>清空后无法恢复，确认清空全部问答吗？</p>
-          </EntryForm>
-        )}
+
         {x === "taskDetail" && t && <TaskDetail task={t} />}
         {x === "task" && <TaskForm task={t} doc={d} />}
         {x === "bell" &&
@@ -720,7 +720,7 @@ export function Dialogs() {
           >
             <p>
               {x === "delDoc"
-                ? "将同时删除关联的笔记、计划和问答。复习知识点与历史会保留，并解除资料关联。"
+                ? "同时删除关联笔记和计划。复习知识点、问答历史和引用快照会保留，并解除资料关联。"
                 : t?.title}
             </p>
           </EntryForm>

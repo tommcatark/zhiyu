@@ -106,18 +106,48 @@ function Snippet({ block }) {
     </div>
   );
 }
-export const TextBlocks = memo(function TextBlocks({ blocks }) {
+export const TextBlocks = memo(function TextBlocks({
+  blocks,
+  sources,
+  locate,
+}) {
+  function render(text) {
+    const parts = inline(text);
+    if (!sources?.length) return parts;
+    return parts.map((part, i) =>
+      typeof part !== "string"
+        ? part
+        : part.split(/(\[\d+\])/g).map((piece, n) => {
+            if (n % 2 === 0) return piece;
+            const source = sources.find(
+              (s) => s.ordinal === Number(piece.slice(1, -1)),
+            );
+            return source?.document_id ? (
+              <button
+                key={i + "-" + n}
+                className="ai-inline-ref"
+                title={source.title}
+                onClick={() => locate(source)}
+              >
+                {piece}
+              </button>
+            ) : (
+              piece
+            );
+          }),
+    );
+  }
   return blocks.map((b, i) => {
     if (b.kind === "heading") {
       const Heading = b.level > 2 ? "h3" : "h2";
-      return <Heading key={i}>{inline(b.text)}</Heading>;
+      return <Heading key={i}>{render(b.text)}</Heading>;
     }
     if (b.kind === "tip")
       return (
         <div role="note" className="read-tip" key={i} aria-label="重点标注">
           <Lightbulb aria-hidden="true" />
           <div>
-            <TextBlocks blocks={b.blocks} />
+            <TextBlocks blocks={b.blocks} sources={sources} locate={locate} />
           </div>
         </div>
       );
@@ -130,7 +160,7 @@ export const TextBlocks = memo(function TextBlocks({ blocks }) {
             <thead>
               <tr>
                 {b.header.map((cell, j) => (
-                  <th key={j}>{inline(cell)}</th>
+                  <th key={j}>{render(cell)}</th>
                 ))}
               </tr>
             </thead>
@@ -138,7 +168,7 @@ export const TextBlocks = memo(function TextBlocks({ blocks }) {
               {b.rows.map((row, j) => (
                 <tr key={j}>
                   {row.map((cell, k) => (
-                    <td key={k}>{inline(cell)}</td>
+                    <td key={k}>{render(cell)}</td>
                   ))}
                 </tr>
               ))}
@@ -152,14 +182,14 @@ export const TextBlocks = memo(function TextBlocks({ blocks }) {
         <List key={i}>
           {b.items.map((text, j) => (
             <li key={j} value={b.values?.[j]}>
-              {inline(text)}
+              {render(text)}
             </li>
           ))}
         </List>
       );
     }
     if (b.kind === "quote")
-      return <blockquote key={i}>{inline(b.text)}</blockquote>;
-    return <p key={i}>{inline(b.text)}</p>;
+      return <blockquote key={i}>{render(b.text)}</blockquote>;
+    return <p key={i}>{render(b.text)}</p>;
   });
 });
