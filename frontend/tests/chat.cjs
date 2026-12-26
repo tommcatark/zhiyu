@@ -209,6 +209,8 @@ async function test() {
     await p.goto(base);
     await btn("AI 问答");
     await btn("新建对话");
+    await p.locator(".ai-empty").waitFor();
+    await p.screenshot({ path: "test-results/chat-empty.png" });
     await p.fill("#question", "索引有什么作用？");
     await btn("提问");
     await p.locator(".ai-reply .snippet").waitFor();
@@ -259,7 +261,21 @@ async function test() {
     console.log(
       "PASS: five turns in one session, switch controls and persisted labels",
     );
+    const log = p.locator(".ai-log");
+    await log.evaluate((el) => (el.scrollTop = 0));
+    await btn("回到最新");
+    await p.waitForFunction(() => {
+      const log = document.querySelector(".ai-log");
+      return log.scrollHeight - log.scrollTop - log.clientHeight < 3;
+    });
     await p.screenshot({ path: "test-results/chat.png" });
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.screenshot({ path: "test-results/chat-phone.png" });
+    await btn("会话列表");
+    await p.locator(".ai-list.is-open").waitFor();
+    await p.keyboard.press("Escape");
+    await p.locator(".ai-list").waitFor({ state: "hidden" });
+    await p.setViewportSize({ width: 1440, height: 880 });
     await btn("保存笔记");
     await btn("确认保存");
     await p.locator(".ai-append").waitFor({ state: "hidden" });

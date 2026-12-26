@@ -1,6 +1,20 @@
 import { useState, useEffect, useRef } from "react";
 import {
-  MessagesSquare,
+  ArrowDown,
+  ArrowUpRight,
+  Archive,
+  ArchiveRestore,
+  ChevronDown,
+  Copy,
+  FileText,
+  LibraryBig,
+  MessageSquare,
+  NotebookPen,
+  Pencil,
+  RefreshCw,
+  Search,
+  Layers,
+  Brain,
   Plus,
   SendHorizontal,
   Square,
@@ -151,7 +165,10 @@ function Reply({ m, question, retry, busy, reader, archived }) {
   return (
     <article className="ai-reply">
       <small>
-        <Sparkles size={15} />
+        <span className="ai-icon">
+          <Sparkles />
+        </span>
+        <b>知屿 AI</b>
         {m.scope && (
           <span className="ai-mode">
             {labels[m.scope]}
@@ -201,18 +218,26 @@ function Reply({ m, question, retry, busy, reader, archived }) {
                 )
               }
             >
+              <Copy />
               复制
             </button>
           )}
           {question && (
             <button disabled={busy} onClick={() => retry(question)}>
+              <RefreshCw />
               重新生成
             </button>
           )}
           {m.status === "DONE" && m.source !== "未找到依据" && (
             <>
-              <button onClick={() => setAppend(!append)}>保存笔记</button>
-              <button onClick={card}>加入复习</button>
+              <button onClick={() => setAppend(!append)}>
+                <NotebookPen />
+                保存笔记
+              </button>
+              <button onClick={card}>
+                <Brain />
+                加入复习
+              </button>
             </>
           )}
         </div>
@@ -236,6 +261,7 @@ export function Chat({ reader }) {
     [model, setModel] = useState({}),
     [search, setSearch] = useState(""),
     [archive, setArchive] = useState(false),
+    [away, setAway] = useState(false),
     [drawer, setDrawer] = useState(false),
     [rows, setRows] = useState([]),
     [more, setMore] = useState(false),
@@ -244,7 +270,9 @@ export function Chat({ reader }) {
     [error, setError] = useState(""),
     [ready, setReady] = useState(false),
     [pending, setPending] = useState(false);
-  const log = useRef(null),
+  const input = useRef(null),
+    follow = useRef(true),
+    log = useRef(null),
     generation = useRef(0),
     lock = useRef(false);
   const disabled =
@@ -272,6 +300,7 @@ export function Chat({ reader }) {
     const gen = ++generation.current;
     setError("");
     setDrawer(false);
+    latest();
     setText("");
     setRows([]);
     setMore(false);
@@ -325,8 +354,27 @@ export function Chat({ reader }) {
       .catch((e) => setError(e.message));
   }, []);
   useEffect(() => {
-    if (log.current && !more) log.current.scrollTop = log.current.scrollHeight;
-  }, [rows, more]);
+    if (follow.current && log.current)
+      log.current.scrollTop = log.current.scrollHeight;
+  }, [rows]);
+  function latest() {
+    follow.current = true;
+    setAway(false);
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }
+  function trackScroll(event) {
+    const el = event.currentTarget;
+    follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 64;
+    setAway(!follow.current);
+  }
+  useEffect(() => {
+    if (!drawer) return;
+    const close = (e) => {
+      if (e.key === "Escape") setDrawer(false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [drawer]);
   useEffect(() => {
     if (run || !active || rows.at(-1)?.status !== "RUNNING") return;
     const timer = setTimeout(() => load(active), 1800);
@@ -334,7 +382,7 @@ export function Chat({ reader }) {
   }, [rows, run, active]);
   async function older() {
     const el = log.current,
-      old = el.scrollHeight;
+      old = el.scrollHeight - el.scrollTop;
     setPending(true);
     try {
       const data = await request(path(active.id) + "?before=" + rows[0].seq);
@@ -364,6 +412,7 @@ export function Chat({ reader }) {
     const requestId = crypto.randomUUID();
     let id = active?.id;
     setError("");
+    latest();
     setRun({ requestId });
     setMore(false);
     const selection = retry ? "" : quote || "";
@@ -423,9 +472,6 @@ export function Chat({ reader }) {
           setRows(data);
           setMore(data.length === 40);
           await reload();
-          requestAnimationFrame(() => {
-            if (log.current) log.current.scrollTop = log.current.scrollHeight;
-          });
         }
       } catch (e) {
         setError(e.message);
@@ -438,6 +484,8 @@ export function Chat({ reader }) {
     reader?.clear();
     load(null);
     setArchive(false);
+    setSearch("");
+    requestAnimationFrame(() => input.current?.focus());
   }
   const matches = sessions.filter(
     (s) =>
@@ -446,6 +494,13 @@ export function Chat({ reader }) {
   );
   return (
     <section className={"ai-shell " + (reader ? "ai-compact" : "panel")}>
+      {drawer && (
+        <button
+          aria-label="收起会话列表"
+          className="ai-shade"
+          onClick={() => setDrawer(false)}
+        />
+      )}
       {!reader && (
         <nav
           className={"ai-list " + (drawer ? "is-open" : "")}
@@ -455,16 +510,39 @@ export function Chat({ reader }) {
             <Plus />
             新建对话
           </button>
-          <input
-            type="search"
-            placeholder="搜索会话标题"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <button className="ai-filter" onClick={() => setArchive(!archive)}>
-            {archive ? "返回最近对话" : "最近对话 · 查看归档"}
-          </button>
-          <div>
+          <label className="ai-search">
+            <Search />
+            <input
+              aria-label="搜索会话标题"
+              type="search"
+              placeholder="搜索会话标题"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <div className="ai-filter">
+            <b>{archive ? "已归档" : "最近对话"}</b>
+            <button
+              aria-label={archive ? "返回最近对话" : "最近对话 · 查看归档"}
+              onClick={() => {
+                setArchive(!archive);
+                setSearch("");
+              }}
+            >
+              {archive ? (
+                <>
+                  <History />
+                  最近
+                </>
+              ) : (
+                <>
+                  <Archive />
+                  归档
+                </>
+              )}
+            </button>
+          </div>
+          <div className="ai-sessions">
             {matches.map((s) => (
               <button
                 className="ai-session"
@@ -473,15 +551,23 @@ export function Chat({ reader }) {
                 aria-current={active?.id === s.id}
                 onClick={() => load(s)}
               >
-                <span>{s.title}</span>
+                {s.scope === "GENERAL" ? <MessageSquare /> : <BookOpen />}
+                <span title={s.title}>{s.title}</span>
                 <small>
-                  {labels[s.scope]} ·{" "}
-                  {new Date(s.update_time).toLocaleDateString("zh-CN")}
+                  {labels[s.scope]}{" "}
+                  <time>
+                    {new Date(s.update_time).toLocaleDateString("zh-CN", {
+                      month: "numeric",
+                      day: "numeric",
+                    })}
+                  </time>
                 </small>
               </button>
             ))}
             {!matches.length && (
-              <p className="hint">{archive ? "暂无归档" : "暂无匹配的对话"}</p>
+              <p className="hint">
+                {search ? "没有匹配的对话" : archive ? "暂无归档" : "暂无对话"}
+              </p>
             )}
           </div>
         </nav>
@@ -492,28 +578,46 @@ export function Chat({ reader }) {
             <button
               aria-label="会话列表"
               className="ai-menu"
+              aria-expanded={drawer}
               onClick={() => setDrawer(!drawer)}
             >
               {drawer ? <X /> : <History />}
             </button>
           )}
-          <strong>{active?.title || "AI 学习助手"}</strong>
+          <strong title={active?.title}>
+            {active?.title || "AI 学习助手"}
+          </strong>
+          {!reader && (
+            <span className="ai-status" title={model.last}>
+              {model.enabled
+                ? model.model
+                : general
+                  ? "未配置 DeepSeek"
+                  : "本地检索"}
+            </span>
+          )}
           {active && !reader && (
             <>
               <button
                 disabled={disabled}
+                title="重命名"
+                aria-label="重命名"
                 onClick={() => {
                   const title = prompt("会话名称", active.title);
                   if (title?.trim()) change({ title });
                 }}
               >
-                重命名
+                <Pencil />
+                <span>重命名</span>
               </button>
               <button
                 disabled={disabled}
+                title={archived ? "恢复" : "归档"}
+                aria-label={archived ? "恢复" : "归档"}
                 onClick={() => change({ archived: !archived })}
               >
-                {archived ? "恢复" : "归档"}
+                {archived ? <ArchiveRestore /> : <Archive />}
+                <span>{archived ? "恢复" : "归档"}</span>
               </button>
             </>
           )}
@@ -528,30 +632,51 @@ export function Chat({ reader }) {
             </>
           )}
         </header>
-        <div className="ai-log" ref={log}>
+        <div className="ai-log" ref={log} onScroll={trackScroll}>
           {more && (
             <button className="plain" disabled={disabled} onClick={older}>
               加载更早消息
             </button>
           )}
-          {!rows.length && !pending && (
+          {pending && !rows.length && (
+            <p role="status" className="hint">
+              正在加载对话…
+            </p>
+          )}
+          {!rows.length && !pending && ready && (
             <div className="ai-empty">
-              <MessagesSquare />
-              <h2>{general ? "普通问答" : "从资料中寻找答案"}</h2>
+              <span className="ai-welcome">
+                <Sparkles />
+              </span>
+              <h2>
+                {general
+                  ? "今天想聊什么？"
+                  : reader
+                    ? "这篇资料，哪里还没弄懂？"
+                    : "今天想弄懂什么？"}
+              </h2>
               <p>
                 {general
                   ? "使用模型自身知识，不读取知识库。"
                   : reader
                     ? "围绕这篇资料提问，或选中正文再提问。"
-                    : "选择检索范围，回答下方可查看相关原文。"}
+                    : "从知识库中查找答案，点击引用即可回到原文。"}
               </p>
               {!general &&
                 !reader &&
                 !active &&
                 cfg.scope === "ALL" &&
                 db.suggestions.map((d) => (
-                  <button key={d.id} onClick={() => setText(d.title)}>
-                    {d.title}
+                  <button
+                    key={d.id}
+                    onClick={() => {
+                      setText(d.title);
+                      input.current?.focus();
+                    }}
+                  >
+                    <FileText />
+                    <span>{d.title}</span>
+                    <ArrowUpRight />
                   </button>
                 ))}
             </div>
@@ -575,77 +700,17 @@ export function Chat({ reader }) {
             ),
           )}
         </div>
+        {away && (
+          <div className="ai-jump">
+            <button onClick={latest}>
+              <ArrowDown />
+              回到最新
+            </button>
+          </div>
+        )}
         {error && <div role="alert">{error}</div>}
         {!archived && (
           <div className="ai-compose">
-            <div className="ai-range">
-              <select
-                aria-label="问答范围"
-                value={cfg.scope}
-                disabled={disabled}
-                onChange={(e) => changeScope(e.target.value)}
-              >
-                {Object.entries(labels).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-              {cfg.scope === "TOPIC" && (
-                <select
-                  aria-label="检索主题"
-                  disabled={disabled}
-                  value={cfg.topic ?? ""}
-                  onChange={(e) =>
-                    setCfg({
-                      ...cfg,
-                      notes: false,
-                      topic:
-                        e.target.value === "" ? null : Number(e.target.value),
-                    })
-                  }
-                >
-                  <option value="">选择主题</option>
-                  {topicList.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {cfg.docTitle && (
-                <button
-                  disabled={disabled}
-                  title="更换资料"
-                  onClick={() => {
-                    reader?.clear();
-                    setCfg({ ...cfg, doc: null, docTitle: null, notes: false });
-                  }}
-                >
-                  {cfg.docTitle} ×
-                </button>
-              )}
-              {!general && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={cfg.notes}
-                    disabled={disabled}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, notes: e.target.checked })
-                    }
-                  />
-                  包含笔记
-                </label>
-              )}
-              <small title={model.last}>
-                {model.enabled
-                  ? model.model
-                  : general
-                    ? "未配置 DeepSeek"
-                    : "本地检索"}
-              </small>
-            </div>
             {cfg.scope === "DOC" && !cfg.doc && (
               <MaterialPicker
                 select={(d) => setCfg({ ...cfg, doc: d.id, docTitle: d.title })}
@@ -657,9 +722,11 @@ export function Chat({ reader }) {
               </button>
             )}
             <textarea
+              rows={2}
+              ref={input}
               id={reader ? "readerQuestion" : "question"}
               aria-label="问题"
-              placeholder="输入问题，Enter 发送，Shift + Enter 换行"
+              placeholder="输入问题，Shift + Enter 换行"
               maxLength={4000}
               disabled={blocked || disabled}
               value={text}
@@ -676,18 +743,83 @@ export function Chat({ reader }) {
               }}
             />
             <footer>
-              <small>
-                {scopeInvalid && active
-                  ? "请先选择资料或主题"
-                  : model.enabled
-                    ? general
-                      ? "问题和近期对话将发送给模型"
-                      : "问题、近期对话和命中片段将发送给模型"
-                    : general
-                      ? "请在后端配置 DeepSeek 密钥"
-                      : "仅显示原文，不调用模型"}
-                {active ? " · 切换范围或笔记权限后重新开始上下文" : ""}
-              </small>
+              {" "}
+              <div className="ai-range">
+                <div className="ai-choose">
+                  {general ? <MessageSquare /> : <LibraryBig />}
+                  <select
+                    aria-label="问答范围"
+                    value={cfg.scope}
+                    disabled={disabled}
+                    onChange={(e) => changeScope(e.target.value)}
+                  >
+                    {Object.entries(labels).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown />
+                </div>
+                {cfg.scope === "TOPIC" && (
+                  <div className="ai-choose">
+                    <Layers />
+                    <select
+                      aria-label="检索主题"
+                      disabled={disabled}
+                      value={cfg.topic ?? ""}
+                      onChange={(e) =>
+                        setCfg({
+                          ...cfg,
+                          notes: false,
+                          topic:
+                            e.target.value === ""
+                              ? null
+                              : Number(e.target.value),
+                        })
+                      }
+                    >
+                      <option value="">选择主题</option>
+                      {topicList.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown />
+                  </div>
+                )}
+                {cfg.docTitle && (
+                  <button
+                    disabled={disabled}
+                    title="更换资料"
+                    onClick={() => {
+                      reader?.clear();
+                      setCfg({
+                        ...cfg,
+                        doc: null,
+                        docTitle: null,
+                        notes: false,
+                      });
+                    }}
+                  >
+                    {cfg.docTitle} ×
+                  </button>
+                )}
+                {!general && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={cfg.notes}
+                      disabled={disabled}
+                      onChange={(e) =>
+                        setCfg({ ...cfg, notes: e.target.checked })
+                      }
+                    />
+                    包含笔记
+                  </label>
+                )}
+              </div>
               {run ? (
                 <button
                   className="primary"
@@ -712,7 +844,21 @@ export function Chat({ reader }) {
                   提问
                 </button>
               )}
-            </footer>
+            </footer>{" "}
+            <div className="ai-notice">
+              <small>
+                {scopeInvalid
+                  ? "请先选择资料或主题"
+                  : model.enabled
+                    ? general
+                      ? "问题和近期对话将发送给模型"
+                      : "问题、近期对话和命中片段将发送给模型"
+                    : general
+                      ? "请在后端配置 DeepSeek 密钥"
+                      : "仅显示原文，不调用模型"}
+                {active ? " · 切换范围后不带入历史对话" : ""}
+              </small>
+            </div>
           </div>
         )}
       </div>
